@@ -3,6 +3,8 @@ package com.example.auth
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Log
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,11 +35,14 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
 import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+import java.security.MessageDigest
 import com.google.firebase.Firebase
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
@@ -101,6 +106,54 @@ fun attemptAutoSignIn(
     }
 }
 
+@Suppress("DEPRECATION")
+fun getAppSigningSha1(context: Context): String? = try {
+    val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        context.packageManager.getPackageInfo(
+            context.packageName,
+            PackageManager.GET_SIGNING_CERTIFICATES
+        )
+    } else {
+        context.packageManager.getPackageInfo(
+            context.packageName,
+            PackageManager.GET_SIGNATURES
+        )
+    }
+    val certBytes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        val signingInfo = pkgInfo.signingInfo ?: return null
+        if (signingInfo.hasMultipleSigners()) {
+            signingInfo.apkContentsSigners.firstOrNull()?.toByteArray()
+        } else {
+            signingInfo.signingCertificateHistory.firstOrNull()?.toByteArray()
+        }
+    } else {
+        pkgInfo.signatures?.firstOrNull()?.toByteArray()
+    } ?: return null
+    val md = MessageDigest.getInstance("SHA-1")
+    md.digest(certBytes).joinToString(":") { "%02X".format(it) }
+} catch (e: Exception) {
+    Log.w("Auth", "Could not read APK SHA-1: ${e.message}")
+    null
+}
+
+private fun formatAuthErrorAr(e: Exception): String {
+    val raw = e.message.orEmpty()
+    val lower = raw.lowercase()
+    return when {
+        "28444" in lower || "developer console" in lower || "developer_error" in lower ||
+            "reauth failed" in lower || "10:" in lower || "mismatch" in lower ->
+            "تسجيل الدخول مرفوض لأن بصمة SHA-1 لهذه النسخة غير مضافة في Firebase. انسخ البصمة بالأسفل وأضفها في إعدادات المشروع ثم أعد المحاولة."
+        e is NoCredentialException ->
+            "لم يتم العثور على حساب جوجل جاهز على الجهاز أو أن خدمات جوجل تحتاج تحديثاً. تأكد من وجود حساب جوجل في إعدادات الموبايل."
+        "network" in lower ->
+            "تعذر الاتصال بالإنترنت. تحقق من الشبكة وحاول مرة أخرى."
+        raw.isNotBlank() ->
+            "تعذر إتمام تسجيل الدخول ($raw)"
+        else ->
+            "فشل تسجيل الدخول، حاول مرة أخرى"
+    }
+}
+
 fun onGoogleSignInClicked(
     context: Context,
     credentialManager: CredentialManager,
@@ -134,13 +187,23 @@ fun onGoogleSignInClicked(
                 onAuthError("نوع الحساب غير مدعوم")
             }
         } catch (e: GetCredentialCancellationException) {
-            Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
-            onAuthCancelled()
+            val msg = e.message.orEmpty().lowercase()
+            val looksLikeConfigError = "28444" in msg || "developer" in msg ||
+                "10:" in msg || "reauth" in msg || "sha" in msg || "not set up" in msg
+            Log.w("Auth", "Google Sign-In cancelled: ${e.message}", e)
+            if (looksLikeConfigError) {
+                onAuthError(formatAuthErrorAr(e))
+            } else {
+                onAuthCancelled()
+            }
         } catch (e: CancellationException) {
             throw e
+        } catch (e: GetCredentialException) {
+            Log.e("Auth", "Google Sign-In credential error: ${e.type} / ${e.message}", e)
+            onAuthError(formatAuthErrorAr(e))
         } catch (e: Exception) {
             Log.e("Auth", "Google Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "فشل تسجيل الدخول، حاول مرة أخرى")
+            onAuthError(formatAuthErrorAr(e))
         }
     }
 }
