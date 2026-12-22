@@ -15,6 +15,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -25,6 +26,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,7 +34,9 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -40,15 +44,20 @@ import com.example.data.COMMON_VACCINES
 import com.example.data.DAY_MS
 import com.example.data.FarmLog
 import com.example.data.FarmLogType
+import com.example.data.FarmSettings
 import com.example.data.FarmTransaction
 import com.example.data.FeedItem
 import com.example.data.FeedType
+import com.example.data.GESTATION_DAYS
 import com.example.data.HealthSchedule
+import com.example.data.NEST_BOX_DAYS
+import com.example.data.PALPATION_DAYS
 import com.example.data.PaymentStatus
 import com.example.data.ScheduleStatus
 import com.example.data.ScheduleType
 import com.example.data.TxCategory
 import com.example.data.TxType
+import com.example.data.WEANING_DAYS
 import com.example.ui.components.DatePickerField
 import com.example.ui.components.FarmCard
 
@@ -184,6 +193,7 @@ fun FeedFormSheet(
 @Composable
 fun ScheduleFormSheet(
     initial: HealthSchedule?,
+    defaultDateMs: Long? = null,
     onDismiss: () -> Unit,
     onSave: (HealthSchedule) -> Unit
 ) {
@@ -192,7 +202,13 @@ fun ScheduleFormSheet(
     var title by remember { mutableStateOf(initial?.title ?: "") }
     var targetName by remember { mutableStateOf(initial?.targetName ?: "جميع الأمهات والذكور") }
     var dosage by remember { mutableStateOf(initial?.dosage ?: "0.5 سم تحت الجلد") }
-    var dueDateMs by remember { mutableLongStateOf(initial?.dueDateMs?.takeIf { it > 0 } ?: (System.currentTimeMillis() + 3L * DAY_MS)) }
+    var dueDateMs by remember {
+        mutableLongStateOf(
+            initial?.dueDateMs?.takeIf { it > 0 }
+                ?: defaultDateMs?.takeIf { it > 0 }
+                ?: (System.currentTimeMillis() + 3L * DAY_MS)
+        )
+    }
     var repeatText by remember { mutableStateOf((initial?.repeatDays ?: 180L).toString()) }
     var withdrawalText by remember { mutableStateOf((initial?.withdrawalDays ?: 14L).toString()) }
     var notes by remember { mutableStateOf(initial?.notes ?: "") }
@@ -474,18 +490,24 @@ fun TransactionFormSheet(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FarmLogFormSheet(
+    initial: FarmLog? = null,
     defaultType: FarmLogType = FarmLogType.CLIMATE,
     onDismiss: () -> Unit,
     onSave: (FarmLog) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var logType by remember { mutableStateOf(defaultType) }
-    var title by remember { mutableStateOf(if (defaultType == FarmLogType.CLIMATE) "قياس حرارة العنبر" else "") }
-    var cageCode by remember { mutableStateOf("العنبر الرئيسي") }
-    var tempText by remember { mutableStateOf("24.0") }
-    var humText by remember { mutableStateOf("55") }
-    var countText by remember { mutableStateOf("1") }
-    var notes by remember { mutableStateOf("") }
+    var logType by remember { mutableStateOf(initial?.let { FarmLogType.fromRaw(it.logType) } ?: defaultType) }
+    var title by remember {
+        mutableStateOf(
+            initial?.title ?: if (defaultType == FarmLogType.CLIMATE) "قياس حرارة العنبر" else ""
+        )
+    }
+    var cageCode by remember { mutableStateOf(initial?.cageCode ?: "العنبر الرئيسي") }
+    var tempText by remember { mutableStateOf((initial?.temperatureC ?: 24.0).toString()) }
+    var humText by remember { mutableStateOf((initial?.humidityPct ?: 55.0).toInt().toString()) }
+    var countText by remember { mutableStateOf((initial?.count?.takeIf { it > 0 } ?: 1L).toString()) }
+    var logDateMs by remember { mutableLongStateOf(initial?.logDateMs?.takeIf { it > 0 } ?: System.currentTimeMillis()) }
+    var notes by remember { mutableStateOf(initial?.notes ?: "") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
@@ -497,7 +519,7 @@ fun FarmLogFormSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "إضافة سجل يومي (حرارة / نفوق)",
+                text = if (initial == null) "إضافة سجل يومي (حرارة / نفوق)" else "تعديل السجل اليومي",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
@@ -529,6 +551,12 @@ fun FarmLogFormSheet(
                 label = { Text("العنبر أو البطارية") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
+            )
+
+            DatePickerField(
+                label = "تاريخ السجل",
+                selectedDateMs = logDateMs,
+                onDateSelected = { logDateMs = it }
             )
 
             if (logType == FarmLogType.CLIMATE) {
@@ -582,14 +610,14 @@ fun FarmLogFormSheet(
                             return@Button
                         }
                         onSave(
-                            FarmLog(
+                            (initial ?: FarmLog()).copy(
                                 logType = logType.name,
                                 title = title.trim(),
                                 cageCode = cageCode.trim(),
                                 temperatureC = (tempText.toDoubleOrNull() ?: 24.0).coerceIn(-20.0, 70.0),
                                 humidityPct = (humText.toDoubleOrNull() ?: 55.0).coerceIn(0.0, 100.0),
                                 count = if (logType == FarmLogType.MORTALITY) (countText.toLongOrNull() ?: 1L) else 0L,
-                                logDateMs = System.currentTimeMillis(),
+                                logDateMs = logDateMs,
                                 notes = notes.trim()
                             )
                         )
@@ -660,6 +688,161 @@ fun AccountSheet(
             }
 
             Spacer(modifier = Modifier.height(20.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FarmSettingsSheet(
+    initial: FarmSettings,
+    onDismiss: () -> Unit,
+    onSave: (FarmSettings) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var palpationText by remember { mutableStateOf(initial.palpationDays.toString()) }
+    var nestBoxText by remember { mutableStateOf(initial.nestBoxDays.toString()) }
+    var gestationText by remember { mutableStateOf(initial.gestationDays.toString()) }
+    var weaningText by remember { mutableStateOf(initial.weaningDays.toString()) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "إعدادات أيام الدورة",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                TextButton(
+                    onClick = {
+                        palpationText = PALPATION_DAYS.toString()
+                        nestBoxText = NEST_BOX_DAYS.toString()
+                        gestationText = GESTATION_DAYS.toString()
+                        weaningText = WEANING_DAYS.toString()
+                        errorMsg = null
+                    }
+                ) {
+                    Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.size(4.dp))
+                    Text("الافتراضي")
+                }
+            }
+
+            Text(
+                text = "تُستخدم هذه الأيام لحساب مواعيد الجس والتحضير للولادة والولادة المتوقعة والفطام تلقائياً في السجلات الجديدة.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            OutlinedTextField(
+                value = palpationText,
+                onValueChange = { palpationText = it.filter(Char::isDigit) },
+                label = { Text("أيام الجس بعد التلقيح (1 - 60)") },
+                supportingText = { Text("الافتراضي: $PALPATION_DAYS يوم") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_palpation_input")
+            )
+
+            OutlinedTextField(
+                value = nestBoxText,
+                onValueChange = { nestBoxText = it.filter(Char::isDigit) },
+                label = { Text("أيام التحضير وبيت الولادة (1 - 60)") },
+                supportingText = { Text("الافتراضي: $NEST_BOX_DAYS يوم") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_nestbox_input")
+            )
+
+            OutlinedTextField(
+                value = gestationText,
+                onValueChange = { gestationText = it.filter(Char::isDigit) },
+                label = { Text("أيام الحمل / الولادة المتوقعة (10 - 90)") },
+                supportingText = { Text("الافتراضي: $GESTATION_DAYS يوم") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_gestation_input")
+            )
+
+            OutlinedTextField(
+                value = weaningText,
+                onValueChange = { weaningText = it.filter(Char::isDigit) },
+                label = { Text("أيام الفطام بعد الولادة (10 - 120)") },
+                supportingText = { Text("الافتراضي: $WEANING_DAYS يوم") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_weaning_input")
+            )
+
+            if (errorMsg != null) {
+                Text(
+                    text = errorMsg!!,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("إلغاء") }
+                Button(
+                    onClick = {
+                        val palp = palpationText.toLongOrNull()
+                        val nest = nestBoxText.toLongOrNull()
+                        val gest = gestationText.toLongOrNull()
+                        val wean = weaningText.toLongOrNull()
+                        when {
+                            palp == null || palp !in 1..60 ->
+                                errorMsg = "أيام الجس يجب أن تكون بين 1 و 60 يوم"
+                            nest == null || nest !in 1..60 ->
+                                errorMsg = "أيام التحضير للولادة يجب أن تكون بين 1 و 60 يوم"
+                            gest == null || gest !in 10..90 ->
+                                errorMsg = "أيام الولادة المتوقعة يجب أن تكون بين 10 و 90 يوم"
+                            wean == null || wean !in 10..120 ->
+                                errorMsg = "أيام الفطام يجب أن تكون بين 10 و 120 يوم"
+                            nest > gest ->
+                                errorMsg = "أيام التحضير للولادة يجب ألا تتجاوز أيام الولادة المتوقعة"
+                            palp >= nest ->
+                                errorMsg = "أيام الجس يجب أن تكون أقل من أيام التحضير للولادة"
+                            else -> onSave(
+                                initial.copy(
+                                    id = "farm",
+                                    palpationDays = palp,
+                                    nestBoxDays = nest,
+                                    gestationDays = gest,
+                                    weaningDays = wean
+                                )
+                            )
+                        }
+                    },
+                    modifier = Modifier
+                        .weight(1.4f)
+                        .testTag("settings_save_button")
+                ) { Text("حفظ الإعدادات") }
+            }
+
+            Spacer(modifier = Modifier.height(22.dp))
         }
     }
 }

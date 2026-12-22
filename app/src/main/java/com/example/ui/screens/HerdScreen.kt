@@ -284,7 +284,7 @@ private fun RabbitCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 StatusBadge(text = health.labelAr, textColor = healthText, backgroundColor = healthBg)
-                StatusBadge(text = repro.labelAr, textColor = reproText, backgroundColor = reproBg)
+                StatusBadge(text = repro.labelForSex(sex), textColor = reproText, backgroundColor = reproBg)
                 Spacer(modifier = Modifier.weight(1f))
                 Icon(
                     imageVector = Icons.Rounded.MonitorWeight,

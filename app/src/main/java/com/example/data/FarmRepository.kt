@@ -79,6 +79,61 @@ class FarmRepository(
     fun observeFarmLogs(userId: String): Flow<List<FarmLog>> =
         observeCollection(userId, "farmLogs")
 
+    fun observeFarmSettings(userId: String): Flow<FarmSettings> = flow {
+        val uid = userId.ifBlank { requireUserId() }
+        val path = "users/$uid/settings/farm"
+        emitAll(
+            userCol(uid, "settings").document("farm")
+                .snapshots()
+                .map { snapshot ->
+                    if (snapshot.exists()) {
+                        snapshot.toObject(
+                            FarmSettings::class.java,
+                            DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                        ) ?: FarmSettings()
+                    } else {
+                        FarmSettings(createdAt = null)
+                    }
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val toLog = firestoreError ?: (error as? Exception)
+                    if (toLog != null && auth.currentUser?.uid == uid) {
+                        handleFirestoreError(toLog, OperationType.GET, path)
+                    }
+                    emit(FarmSettings(createdAt = null))
+                }
+        )
+    }
+
+    suspend fun saveFarmSettings(settings: FarmSettings): Result<Unit> {
+        val uidPreview = auth.currentUser?.uid ?: "unauthenticated"
+        val isCreate = settings.createdAt == null
+        return executeWrite(
+            if (isCreate) OperationType.CREATE else OperationType.UPDATE,
+            "users/$uidPreview/settings/farm"
+        ) { uid ->
+            val fields = mutableMapOf<String, Any?>(
+                "palpationDays" to settings.palpationDays.coerceIn(1L, 60L),
+                "nestBoxDays" to settings.nestBoxDays.coerceIn(1L, 60L),
+                "gestationDays" to settings.gestationDays.coerceIn(10L, 90L),
+                "weaningDays" to settings.weaningDays.coerceIn(10L, 120L),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            val docRef = userCol(uid, "settings").document("farm")
+            if (isCreate) {
+                fields["userId"] = uid
+                fields["createdAt"] = FieldValue.serverTimestamp()
+                docRef.set(fields.clean()).await()
+            } else {
+                docRef.update(fields.clean()).await()
+            }
+        }
+    }
+
     @Suppress("UNCHECKED_CAST")
     private fun Map<String, Any?>.clean(): Map<String, Any> =
         filterValues { it != null } as Map<String, Any>
@@ -142,7 +197,10 @@ class FarmRepository(
         }
 
     // --- Births ---
-    suspend fun saveBirth(record: BirthRecord): Result<Unit> {
+    suspend fun saveBirth(
+        record: BirthRecord,
+        settings: FarmSettings = FarmSettings()
+    ): Result<Unit> {
         val isCreate = record.id.isBlank()
         val uidPreview = auth.currentUser?.uid ?: "unauthenticated"
         val path = if (isCreate) "users/$uidPreview/births" else "users/$uidPreview/births/${record.id}"
@@ -154,15 +212,18 @@ class FarmRepository(
                 "يرجى تحديد رقم الأم والبطارية"
             }
             val mating = record.matingDateMs.coerceIn(0L, 4102444800000L)
+            val palpDays = settings.palpationDays.coerceIn(1L, 60L)
+            val nestDays = settings.nestBoxDays.coerceIn(1L, 60L)
+            val gestDays = settings.gestationDays.coerceIn(10L, 90L)
             val notesClean = record.notes.trim().take(600).ifEmpty { null }
             val fields = mutableMapOf<String, Any?>(
                 "motherTag" to motherTag,
                 "fatherTag" to fatherTag,
                 "cageCode" to cage,
                 "matingDateMs" to mating,
-                "palpationDateMs" to (mating + PALPATION_DAYS * DAY_MS),
-                "nestBoxDateMs" to (mating + NEST_BOX_DAYS * DAY_MS),
-                "expectedDateMs" to (mating + GESTATION_DAYS * DAY_MS),
+                "palpationDateMs" to (mating + palpDays * DAY_MS),
+                "nestBoxDateMs" to (mating + nestDays * DAY_MS),
+                "expectedDateMs" to (mating + gestDays * DAY_MS),
                 "actualBirthDateMs" to record.actualBirthDateMs?.coerceIn(0L, 4102444800000L),
                 "weaningDateMs" to record.weaningDateMs?.coerceIn(0L, 4102444800000L),
                 "stage" to BirthStage.fromRaw(record.stage).name,

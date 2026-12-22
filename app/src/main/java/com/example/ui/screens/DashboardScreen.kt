@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.MedicalServices
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Pets
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Vaccines
@@ -77,6 +78,7 @@ fun DashboardScreen(
     onQuickAddSchedule: () -> Unit,
     onQuickAddSale: () -> Unit,
     onQuickAddClimate: () -> Unit,
+    onOpenSettings: () -> Unit,
     onOpenAccount: () -> Unit
 ) {
     val alerts = snapshot.alerts
@@ -133,19 +135,38 @@ fun DashboardScreen(
                         backgroundColor = Color.White.copy(alpha = 0.94f),
                         icon = if (alerts.isEmpty()) Icons.Rounded.CheckCircle else Icons.Rounded.NotificationsActive
                     )
-                    IconButton(
-                        onClick = onOpenAccount,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.22f))
-                            .testTag("open_account_button")
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AccountCircle,
-                            contentDescription = "الحساب والتنبيهات",
-                            tint = Color.White,
-                            modifier = Modifier.size(26.dp)
-                        )
+                        IconButton(
+                            onClick = onOpenSettings,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.22f))
+                                .testTag("open_settings_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Settings,
+                                contentDescription = "إعدادات أيام الدورة",
+                                tint = Color.White,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                        IconButton(
+                            onClick = onOpenAccount,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.22f))
+                                .testTag("open_account_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AccountCircle,
+                                contentDescription = "الحساب والتنبيهات",
+                                tint = Color.White,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
                     }
                 }
                 Column(

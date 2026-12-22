@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -48,6 +49,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import com.example.data.BirthRecord
 import com.example.data.BirthStage
+import com.example.data.FarmSettings
+import com.example.ui.components.DatePickerField
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.FarmCard
 import com.example.ui.components.StatusBadge
@@ -66,6 +69,7 @@ import com.example.util.relativeDaysAr
 @Composable
 fun BirthsScreen(
     births: List<BirthRecord>,
+    settings: FarmSettings = FarmSettings(),
     onAddBirth: () -> Unit,
     onEditBirth: (BirthRecord) -> Unit,
     onUpdateStage: (String, BirthStage, Long?, Long?, Long?, Long?, Long?) -> Unit,
@@ -138,7 +142,7 @@ fun BirthsScreen(
                     EmptyStateCard(
                         icon = Icons.Rounded.ChildFriendly,
                         title = "لا توجد سجلات ولادة أو تلقيح",
-                        subtitle = "سجّل تاريخ التلقيح فقط وسيتولى التطبيق حساب موعد الجس (+12 يوم) وبيت الولادة (+27 يوم) والولادة (+31 يوم) والفطام تلقائياً.",
+                        subtitle = "سجّل تاريخ التلقيح فقط وسيتولى التطبيق حساب موعد الجس (+${settings.palpationDays} يوم) وبيت الولادة (+${settings.nestBoxDays} يوم) والولادة (+${settings.gestationDays} يوم) والفطام تلقائياً.",
                         actionLabel = "تسجيل تلقيح / ولادة",
                         onAction = onAddBirth
                     )
@@ -166,11 +170,17 @@ fun BirthsScreen(
     kindlingDialogFor?.let { rec ->
         var aliveText by remember { mutableStateOf(if (rec.bornAlive > 0) rec.bornAlive.toString() else "7") }
         var deadText by remember { mutableStateOf(rec.bornDead.toString()) }
+        var birthDateMs by remember { mutableLongStateOf(rec.actualBirthDateMs?.takeIf { it > 0 } ?: System.currentTimeMillis()) }
         AlertDialog(
             onDismissRequest = { kindlingDialogFor = null },
             title = { Text("تسجيل ولادة الأم ${rec.motherTag}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    DatePickerField(
+                        label = "تاريخ الولادة",
+                        selectedDateMs = birthDateMs,
+                        onDateSelected = { birthDateMs = it }
+                    )
                     OutlinedTextField(
                         value = aliveText,
                         onValueChange = { aliveText = it.filter(Char::isDigit) },
@@ -191,7 +201,7 @@ fun BirthsScreen(
                 Button(onClick = {
                     val alive = (aliveText.toLongOrNull() ?: 0L).coerceIn(0L, 40L)
                     val dead = (deadText.toLongOrNull() ?: 0L).coerceIn(0L, 40L)
-                    onUpdateStage(rec.id, BirthStage.BORN, alive, dead, null, System.currentTimeMillis(), null)
+                    onUpdateStage(rec.id, BirthStage.BORN, alive, dead, null, birthDateMs, null)
                     kindlingDialogFor = null
                 }) { Text("حفظ الولادة") }
             },
@@ -203,22 +213,30 @@ fun BirthsScreen(
 
     weaningDialogFor?.let { rec ->
         var weanedText by remember { mutableStateOf(rec.bornAlive.toString()) }
+        var weaningDateMs by remember { mutableLongStateOf(rec.weaningDateMs?.takeIf { it > 0 } ?: System.currentTimeMillis()) }
         AlertDialog(
             onDismissRequest = { weaningDialogFor = null },
             title = { Text("تسجيل فطام مواليد ${rec.motherTag}") },
             text = {
-                OutlinedTextField(
-                    value = weanedText,
-                    onValueChange = { weanedText = it.filter(Char::isDigit) },
-                    label = { Text("عدد المفطومين السليم") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    DatePickerField(
+                        label = "تاريخ الفطام",
+                        selectedDateMs = weaningDateMs,
+                        onDateSelected = { weaningDateMs = it }
+                    )
+                    OutlinedTextField(
+                        value = weanedText,
+                        onValueChange = { weanedText = it.filter(Char::isDigit) },
+                        label = { Text("عدد المفطومين السليم") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true
+                    )
+                }
             },
             confirmButton = {
                 Button(onClick = {
                     val weaned = (weanedText.toLongOrNull() ?: 0L).coerceIn(0L, 40L)
-                    onUpdateStage(rec.id, BirthStage.WEANED, null, null, weaned, null, System.currentTimeMillis())
+                    onUpdateStage(rec.id, BirthStage.WEANED, null, null, weaned, null, weaningDateMs)
                     weaningDialogFor = null
                 }) { Text("تأكيد الفطام") }
             },
@@ -331,17 +349,35 @@ private fun BirthCard(
                     }
                 }
             } else if (stage == BirthStage.BORN || stage == BirthStage.WEANED) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(MaterialTheme.shapes.small)
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-                        .padding(10.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    LitterStat("مواليد حية", "${record.bornAlive}", HealthyGreen)
-                    LitterStat("نافق", "${record.bornDead}", UrgentRed)
-                    LitterStat("مفطوم", "${record.weanedCount}", MaterialTheme.colorScheme.primary)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.small)
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                            .padding(10.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        LitterStat("مواليد حية", "${record.bornAlive}", HealthyGreen)
+                        LitterStat("نافق", "${record.bornDead}", UrgentRed)
+                        LitterStat("مفطوم", "${record.weanedCount}", MaterialTheme.colorScheme.primary)
+                    }
+                    val dateDetails = buildString {
+                        record.actualBirthDateMs?.takeIf { it > 0 }?.let {
+                            append("الولادة: ${formatDateAr(it)}")
+                        }
+                        record.weaningDateMs?.takeIf { it > 0 }?.let {
+                            if (isNotEmpty()) append(" • ")
+                            append("الفطام: ${formatDateAr(it)}")
+                        }
+                    }
+                    if (dateDetails.isNotBlank()) {
+                        Text(
+                            text = dateDetails,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
 

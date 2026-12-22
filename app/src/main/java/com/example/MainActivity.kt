@@ -73,6 +73,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.auth.signOutUser
 import com.example.data.BirthRecord
+import com.example.data.FarmLog
 import com.example.data.FarmLogType
 import com.example.data.FarmRepository
 import com.example.data.FarmTransaction
@@ -90,6 +91,7 @@ import com.example.ui.screens.BirthFormSheet
 import com.example.ui.screens.BirthsScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.FarmLogFormSheet
+import com.example.ui.screens.FarmSettingsSheet
 import com.example.ui.screens.FeedFormSheet
 import com.example.ui.screens.FinanceScreen
 import com.example.ui.screens.HealthFeedScreen
@@ -173,9 +175,10 @@ private sealed interface ActiveSheet {
     data class RabbitEdit(val rabbit: Rabbit?) : ActiveSheet
     data class BirthEdit(val birth: BirthRecord?) : ActiveSheet
     data class FeedEdit(val feed: FeedItem?) : ActiveSheet
-    data class ScheduleEdit(val schedule: HealthSchedule?) : ActiveSheet
+    data class ScheduleEdit(val schedule: HealthSchedule?, val defaultDateMs: Long? = null) : ActiveSheet
     data class TxEdit(val tx: FarmTransaction?, val defaultType: TxType = TxType.SALE) : ActiveSheet
-    data class LogAdd(val defaultType: FarmLogType = FarmLogType.CLIMATE) : ActiveSheet
+    data class LogEdit(val log: FarmLog?, val defaultType: FarmLogType = FarmLogType.CLIMATE) : ActiveSheet
+    data object Settings : ActiveSheet
     data object Account : ActiveSheet
 }
 
@@ -264,7 +267,7 @@ private fun FarmMainScaffold(
                                 3 -> when (careSection) {
                                     0 -> ActiveSheet.ScheduleEdit(null)
                                     1 -> ActiveSheet.FeedEdit(null)
-                                    else -> ActiveSheet.LogAdd(FarmLogType.CLIMATE)
+                                    else -> ActiveSheet.LogEdit(null, FarmLogType.CLIMATE)
                                 }
                                 else -> ActiveSheet.TxEdit(null, TxType.SALE)
                             }
@@ -355,7 +358,8 @@ private fun FarmMainScaffold(
                                     onQuickAddBirth = { activeSheet = ActiveSheet.BirthEdit(null) },
                                     onQuickAddSchedule = { activeSheet = ActiveSheet.ScheduleEdit(null) },
                                     onQuickAddSale = { activeSheet = ActiveSheet.TxEdit(null, TxType.SALE) },
-                                    onQuickAddClimate = { activeSheet = ActiveSheet.LogAdd(FarmLogType.CLIMATE) },
+                                    onQuickAddClimate = { activeSheet = ActiveSheet.LogEdit(null, FarmLogType.CLIMATE) },
+                                    onOpenSettings = { activeSheet = ActiveSheet.Settings },
                                     onOpenAccount = { activeSheet = ActiveSheet.Account }
                                 )
                                 1 -> HerdScreen(
@@ -366,6 +370,7 @@ private fun FarmMainScaffold(
                                 )
                                 2 -> BirthsScreen(
                                     births = data.births,
+                                    settings = data.settings,
                                     onAddBirth = { activeSheet = ActiveSheet.BirthEdit(null) },
                                     onEditBirth = { activeSheet = ActiveSheet.BirthEdit(it) },
                                     onUpdateStage = viewModel::updateBirthStage,
@@ -378,6 +383,7 @@ private fun FarmMainScaffold(
                                     feeds = data.feeds,
                                     logs = data.logs,
                                     onAddSchedule = { activeSheet = ActiveSheet.ScheduleEdit(null) },
+                                    onAddScheduleForDate = { dayMs -> activeSheet = ActiveSheet.ScheduleEdit(null, dayMs) },
                                     onEditSchedule = { activeSheet = ActiveSheet.ScheduleEdit(it) },
                                     onCompleteSchedule = viewModel::completeHealthSchedule,
                                     onDeleteSchedule = viewModel::deleteHealthSchedule,
@@ -385,7 +391,8 @@ private fun FarmMainScaffold(
                                     onEditFeed = { activeSheet = ActiveSheet.FeedEdit(it) },
                                     onAdjustFeedStock = viewModel::adjustFeedStock,
                                     onDeleteFeed = viewModel::deleteFeed,
-                                    onAddLog = { activeSheet = ActiveSheet.LogAdd(FarmLogType.CLIMATE) },
+                                    onAddLog = { activeSheet = ActiveSheet.LogEdit(null, FarmLogType.CLIMATE) },
+                                    onEditLog = { activeSheet = ActiveSheet.LogEdit(it) },
                                     onDeleteLog = viewModel::deleteFarmLog
                                 )
                                 4 -> FinanceScreen(
@@ -416,9 +423,10 @@ private fun FarmMainScaffold(
         is ActiveSheet.BirthEdit -> BirthFormSheet(
             initial = sheet.birth,
             rabbits = snapshotData.rabbits,
+            settings = snapshotData.settings,
             onDismiss = { activeSheet = null },
             onSave = {
-                viewModel.saveBirth(it)
+                viewModel.saveBirth(it, snapshotData.settings)
                 activeSheet = null
             }
         )
@@ -432,6 +440,7 @@ private fun FarmMainScaffold(
         )
         is ActiveSheet.ScheduleEdit -> ScheduleFormSheet(
             initial = sheet.schedule,
+            defaultDateMs = sheet.defaultDateMs,
             onDismiss = { activeSheet = null },
             onSave = {
                 viewModel.saveHealthSchedule(it)
@@ -447,11 +456,20 @@ private fun FarmMainScaffold(
                 activeSheet = null
             }
         )
-        is ActiveSheet.LogAdd -> FarmLogFormSheet(
+        is ActiveSheet.LogEdit -> FarmLogFormSheet(
+            initial = sheet.log,
             defaultType = sheet.defaultType,
             onDismiss = { activeSheet = null },
             onSave = {
                 viewModel.saveFarmLog(it)
+                activeSheet = null
+            }
+        )
+        ActiveSheet.Settings -> FarmSettingsSheet(
+            initial = snapshotData.settings,
+            onDismiss = { activeSheet = null },
+            onSave = {
+                viewModel.saveFarmSettings(it)
                 activeSheet = null
             }
         )

@@ -56,3 +56,50 @@ fun ageMonthsAr(birthDateMs: Long): String {
         }
     }
 }
+
+fun startOfDayMs(epochMs: Long): Long {
+    val cal = java.util.Calendar.getInstance()
+    cal.timeInMillis = epochMs
+    cal.set(java.util.Calendar.HOUR_OF_DAY, 0)
+    cal.set(java.util.Calendar.MINUTE, 0)
+    cal.set(java.util.Calendar.SECOND, 0)
+    cal.set(java.util.Calendar.MILLISECOND, 0)
+    return cal.timeInMillis
+}
+
+fun isSameDay(aMs: Long, bMs: Long): Boolean = startOfDayMs(aMs) == startOfDayMs(bMs)
+
+fun dayNameAr(epochMs: Long): String {
+    val cal = java.util.Calendar.getInstance()
+    cal.timeInMillis = epochMs
+    return when (cal.get(java.util.Calendar.DAY_OF_WEEK)) {
+        java.util.Calendar.SATURDAY -> "السبت"
+        java.util.Calendar.SUNDAY -> "الأحد"
+        java.util.Calendar.MONDAY -> "الاثنين"
+        java.util.Calendar.TUESDAY -> "الثلاثاء"
+        java.util.Calendar.WEDNESDAY -> "الأربعاء"
+        java.util.Calendar.THURSDAY -> "الخميس"
+        java.util.Calendar.FRIDAY -> "الجمعة"
+        else -> ""
+    }
+}
+
+fun dayNumberAr(epochMs: Long): String {
+    val cal = java.util.Calendar.getInstance()
+    cal.timeInMillis = epochMs
+    return "${cal.get(java.util.Calendar.DAY_OF_MONTH)}/${cal.get(java.util.Calendar.MONTH) + 1}"
+}
+
+fun weekDaysFrom(anchorMs: Long): List<Long> {
+    val cal = java.util.Calendar.getInstance()
+    cal.timeInMillis = startOfDayMs(anchorMs)
+    // Start week on Saturday (Arabic farm week standard)
+    val dow = cal.get(java.util.Calendar.DAY_OF_WEEK)
+    val daysSinceSat = (dow - java.util.Calendar.SATURDAY + 7) % 7
+    cal.add(java.util.Calendar.DAY_OF_MONTH, -daysSinceSat)
+    return List(7) { offset ->
+        val dayCal = cal.clone() as java.util.Calendar
+        dayCal.add(java.util.Calendar.DAY_OF_MONTH, offset)
+        dayCal.timeInMillis
+    }
+}

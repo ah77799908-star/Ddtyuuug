@@ -328,4 +328,35 @@ test("Feed, Medication/Vaccine, Transaction, and FarmLog CRUD aligned with Kotli
   // User root document cannot be listed or written by clients
   await assertFails(db.collection("users").get());
   await assertFails(db.collection("users").doc(ALICE_UID).set({ role: "admin" }));
+
+  // FarmSettings create, read, update, and cross-user denial
+  await assertSucceeds(
+    db.collection(`users/${ALICE_UID}/settings`).doc("farm").set({
+      userId: ALICE_UID,
+      palpationDays: 12,
+      nestBoxDays: 27,
+      gestationDays: 31,
+      weaningDays: 35,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(db.collection(`users/${ALICE_UID}/settings`).doc("farm").get());
+  await assertSucceeds(
+    db.collection(`users/${ALICE_UID}/settings`).doc("farm").update({
+      palpationDays: 14,
+      nestBoxDays: 28,
+      gestationDays: 32,
+      weaningDays: 38,
+      updatedAt: nowPast(400),
+    })
+  );
+  await assertFails(
+    db.collection(`users/${ALICE_UID}/settings`).doc("farm").update({
+      gestationDays: 200,
+      updatedAt: nowPast(400),
+    })
+  );
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  await assertFails(bobDb.collection(`users/${ALICE_UID}/settings`).doc("farm").get());
 });

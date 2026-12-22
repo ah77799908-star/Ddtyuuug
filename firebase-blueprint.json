@@ -126,6 +126,21 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "logType", "title", "temperatureC", "humidityPct", "count", "logDateMs", "createdAt", "updatedAt"]
+    },
+    "FarmSettings": {
+      "title": "FarmSettings",
+      "description": "Customizable breeding cycle day intervals for palpation, nest box, gestation, and weaning.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "palpationDays": { "type": "integer" },
+        "nestBoxDays": { "type": "integer" },
+        "gestationDays": { "type": "integer" },
+        "weaningDays": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "palpationDays", "nestBoxDays", "gestationDays", "weaningDays", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -152,6 +167,10 @@
     "/users/{userId}/farmLogs/{logId}": {
       "schema": { "$ref": "#/entities/FarmLog" },
       "description": "Per-user climate checks and mortality logs"
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/FarmSettings" },
+      "description": "Per-user breeding cycle day settings"
     }
   }
 }

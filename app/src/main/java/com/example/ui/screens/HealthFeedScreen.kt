@@ -77,6 +77,7 @@ fun HealthFeedScreen(
     feeds: List<FeedItem>,
     logs: List<FarmLog>,
     onAddSchedule: () -> Unit,
+    onAddScheduleForDate: (Long) -> Unit,
     onEditSchedule: (HealthSchedule) -> Unit,
     onCompleteSchedule: (HealthSchedule) -> Unit,
     onDeleteSchedule: (String) -> Unit,
@@ -85,6 +86,7 @@ fun HealthFeedScreen(
     onAdjustFeedStock: (String, Double) -> Unit,
     onDeleteFeed: (String) -> Unit,
     onAddLog: () -> Unit,
+    onEditLog: (FarmLog) -> Unit,
     onDeleteLog: (String) -> Unit
 ) {
     val sections = listOf("الأدوية والتطعيم", "الأعلاف", "الحرارة والنفوق")
@@ -125,6 +127,14 @@ fun HealthFeedScreen(
         ) {
             when (selectedSection) {
                 0 -> {
+                    item(key = "weekly_medication_card") {
+                        WeeklyMedicationCard(
+                            schedules = schedules,
+                            onAddScheduleForDate = onAddScheduleForDate,
+                            onEditSchedule = onEditSchedule,
+                            onCompleteSchedule = onCompleteSchedule
+                        )
+                    }
                     if (schedules.isEmpty()) {
                         item {
                             EmptyStateCard(
@@ -136,6 +146,15 @@ fun HealthFeedScreen(
                             )
                         }
                     } else {
+                        item(key = "all_schedules_header") {
+                            Text(
+                                text = "كل المواعيد المسجّلة (${schedules.size})",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                        }
                         items(schedules, key = { it.id }) { item ->
                             ScheduleCard(
                                 item = item,
@@ -183,7 +202,11 @@ fun HealthFeedScreen(
                         }
                     } else {
                         items(logs, key = { it.id }) { log ->
-                            FarmLogCard(log = log, onDelete = { onDeleteLog(log.id) })
+                            FarmLogCard(
+                                log = log,
+                                onEdit = { onEditLog(log) },
+                                onDelete = { onDeleteLog(log.id) }
+                            )
                         }
                     }
                 }
@@ -435,6 +458,7 @@ private fun FeedCard(
 @Composable
 private fun FarmLogCard(
     log: FarmLog,
+    onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
     val type = FarmLogType.fromRaw(log.logType)
@@ -445,7 +469,7 @@ private fun FarmLogCard(
         else -> InfoBlue to InfoBlueBg
     }
 
-    FarmCard {
+    FarmCard(onClick = onEdit) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -481,6 +505,9 @@ private fun FarmLogCard(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+            }
+            IconButton(onClick = onEdit) {
+                Icon(Icons.Rounded.Edit, contentDescription = "تعديل", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
             }
             IconButton(onClick = onDelete) {
                 Icon(Icons.Rounded.DeleteOutline, contentDescription = "حذف", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp))

@@ -34,11 +34,14 @@ import com.example.data.BirthRecord
 import com.example.data.BirthStage
 import com.example.data.COMMON_BREEDS
 import com.example.data.DAY_MS
+import com.example.data.FarmSettings
 import com.example.data.HealthStatus
 import com.example.data.Rabbit
 import com.example.data.RabbitSex
 import com.example.data.ReproStatus
 import com.example.ui.components.DatePickerField
+import com.example.ui.components.FarmCard
+import com.example.util.formatDateAr
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -53,7 +56,13 @@ fun RabbitFormSheet(
     var breed by remember { mutableStateOf(initial?.breed ?: COMMON_BREEDS.first()) }
     var cageCode by remember { mutableStateOf(initial?.cageCode ?: "") }
     var sex by remember { mutableStateOf(RabbitSex.fromRaw(initial?.sex ?: RabbitSex.FEMALE.name)) }
-    var repro by remember { mutableStateOf(ReproStatus.fromRaw(initial?.reproStatus ?: ReproStatus.READY.name)) }
+    val validReproOptions = ReproStatus.forSex(sex)
+    var repro by remember {
+        mutableStateOf(
+            ReproStatus.fromRaw(initial?.reproStatus ?: ReproStatus.READY.name)
+                .takeIf { it in validReproOptions } ?: ReproStatus.READY
+        )
+    }
     var health by remember { mutableStateOf(HealthStatus.fromRaw(initial?.healthStatus ?: HealthStatus.HEALTHY.name)) }
     var weightText by remember { mutableStateOf(if ((initial?.weightKg ?: 0.0) > 0) initial!!.weightKg.toString() else "3.8") }
     var birthDateMs by remember { mutableLongStateOf(initial?.birthDateMs?.takeIf { it > 0 } ?: (System.currentTimeMillis() - 180L * DAY_MS)) }
@@ -69,14 +78,28 @@ fun RabbitFormSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = if (initial == null) "إضافة أرنب / أم جديدة" else "تعديل بيانات الأرنب",
+                text = when {
+                    initial == null && sex == RabbitSex.MALE -> "إضافة ذكر جديد"
+                    initial == null -> "إضافة أنثى / أم جديدة"
+                    sex == RabbitSex.MALE -> "تعديل بيانات الذكر"
+                    else -> "تعديل بيانات الأرنب"
+                },
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 RabbitSex.entries.forEach { s ->
-                    FilterChip(selected = sex == s, onClick = { sex = s }, label = { Text(s.labelAr) })
+                    FilterChip(
+                        selected = sex == s,
+                        onClick = {
+                            sex = s
+                            if (repro !in ReproStatus.forSex(s)) {
+                                repro = ReproStatus.READY
+                            }
+                        },
+                        label = { Text(s.labelAr) }
+                    )
                 }
             }
 
@@ -149,13 +172,20 @@ fun RabbitFormSheet(
                 }
             }
 
-            Text("الحالة الإنتاجية", style = MaterialTheme.typography.labelLarge)
+            Text(
+                text = if (sex == RabbitSex.MALE) "حالة الذكر" else "الحالة الإنتاجية",
+                style = MaterialTheme.typography.labelLarge
+            )
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                ReproStatus.entries.forEach { r ->
-                    FilterChip(selected = repro == r, onClick = { repro = r }, label = { Text(r.labelAr) })
+                validReproOptions.forEach { r ->
+                    FilterChip(
+                        selected = repro == r,
+                        onClick = { repro = r },
+                        label = { Text(r.labelForSex(sex)) }
+                    )
                 }
             }
 
@@ -182,6 +212,7 @@ fun RabbitFormSheet(
                             errorMsg = "يرجى إدخال الكود والاسم والبطارية والسلالة"
                             return@Button
                         }
+                        val safeRepro = if (repro in ReproStatus.forSex(sex)) repro else ReproStatus.READY
                         onSave(
                             (initial ?: Rabbit()).copy(
                                 tagCode = tagCode.trim(),
@@ -191,7 +222,7 @@ fun RabbitFormSheet(
                                 cageCode = cageCode.trim(),
                                 birthDateMs = birthDateMs,
                                 weightKg = weightText.toDoubleOrNull() ?: 0.0,
-                                reproStatus = repro.name,
+                                reproStatus = safeRepro.name,
                                 healthStatus = health.name,
                                 notes = notes.trim()
                             )
@@ -210,21 +241,39 @@ fun RabbitFormSheet(
 fun BirthFormSheet(
     initial: BirthRecord?,
     rabbits: List<Rabbit>,
+    settings: FarmSettings = FarmSettings(),
     onDismiss: () -> Unit,
     onSave: (BirthRecord) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val mothers = remember(rabbits) { rabbits.filter { it.sex == RabbitSex.FEMALE.name } }
+    val bucks = remember(rabbits) { rabbits.filter { it.sex == RabbitSex.MALE.name } }
     var motherTag by remember { mutableStateOf(initial?.motherTag ?: mothers.firstOrNull()?.tagCode ?: "") }
-    var fatherTag by remember { mutableStateOf(initial?.fatherTag ?: "") }
+    var fatherTag by remember { mutableStateOf(initial?.fatherTag ?: bucks.firstOrNull()?.tagCode ?: "") }
     var cageCode by remember { mutableStateOf(initial?.cageCode ?: mothers.firstOrNull()?.cageCode ?: "") }
     var matingDateMs by remember { mutableLongStateOf(initial?.matingDateMs?.takeIf { it > 0 } ?: System.currentTimeMillis()) }
     var stage by remember { mutableStateOf(BirthStage.fromRaw(initial?.stage ?: BirthStage.MATED.name)) }
+    var actualBirthDateMs by remember {
+        mutableLongStateOf(
+            initial?.actualBirthDateMs?.takeIf { it > 0 }
+                ?: (matingDateMs + settings.gestationDays * DAY_MS)
+        )
+    }
+    var weaningDateMs by remember {
+        mutableLongStateOf(
+            initial?.weaningDateMs?.takeIf { it > 0 }
+                ?: (actualBirthDateMs + settings.weaningDays * DAY_MS)
+        )
+    }
     var aliveText by remember { mutableStateOf((initial?.bornAlive ?: 0L).toString()) }
     var deadText by remember { mutableStateOf((initial?.bornDead ?: 0L).toString()) }
     var weanedText by remember { mutableStateOf((initial?.weanedCount ?: 0L).toString()) }
     var notes by remember { mutableStateOf(initial?.notes ?: "") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    val previewPalpationMs = matingDateMs + settings.palpationDays * DAY_MS
+    val previewNestBoxMs = matingDateMs + settings.nestBoxDays * DAY_MS
+    val previewExpectedMs = matingDateMs + settings.gestationDays * DAY_MS
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
@@ -241,12 +290,12 @@ fun BirthFormSheet(
             )
 
             if (mothers.isNotEmpty()) {
-                Text("اختيار الأم السريع", style = MaterialTheme.typography.labelLarge)
+                Text("اختيار الأم (${mothers.size})", style = MaterialTheme.typography.labelLarge)
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    mothers.take(12).forEach { m ->
+                    mothers.forEach { m ->
                         FilterChip(
                             selected = motherTag == m.tagCode,
                             onClick = {
@@ -254,6 +303,22 @@ fun BirthFormSheet(
                                 if (cageCode.isBlank()) cageCode = m.cageCode
                             },
                             label = { Text("${m.name} (#${m.tagCode})") }
+                        )
+                    }
+                }
+            }
+
+            if (bucks.isNotEmpty()) {
+                Text("اختيار الذكر (${bucks.size})", style = MaterialTheme.typography.labelLarge)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    bucks.forEach { b ->
+                        FilterChip(
+                            selected = fatherTag == b.tagCode,
+                            onClick = { fatherTag = b.tagCode },
+                            label = { Text("${b.name} (#${b.tagCode})") }
                         )
                     }
                 }
@@ -292,6 +357,30 @@ fun BirthFormSheet(
                 )
             }
 
+            FarmCard(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = "المواعيد المحسوبة حسب إعداداتك",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "الجس (+${settings.palpationDays} يوم): ${formatDateAr(previewPalpationMs)}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        text = "التحضير / بيت الولادة (+${settings.nestBoxDays} يوم): ${formatDateAr(previewNestBoxMs)}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        text = "الولادة المتوقعة (+${settings.gestationDays} يوم): ${formatDateAr(previewExpectedMs)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
             Text("المرحلة الحالية", style = MaterialTheme.typography.labelLarge)
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -303,6 +392,18 @@ fun BirthFormSheet(
             }
 
             if (stage == BirthStage.BORN || stage == BirthStage.WEANED) {
+                DatePickerField(
+                    label = "تاريخ الولادة الفعلي",
+                    selectedDateMs = actualBirthDateMs,
+                    onDateSelected = { actualBirthDateMs = it }
+                )
+                if (stage == BirthStage.WEANED) {
+                    DatePickerField(
+                        label = "تاريخ الفطام",
+                        selectedDateMs = weaningDateMs,
+                        onDateSelected = { weaningDateMs = it }
+                    )
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = aliveText,
@@ -357,6 +458,8 @@ fun BirthFormSheet(
                                 fatherTag = fatherTag.trim(),
                                 cageCode = cageCode.trim(),
                                 matingDateMs = matingDateMs,
+                                actualBirthDateMs = if (stage == BirthStage.BORN || stage == BirthStage.WEANED) actualBirthDateMs else initial?.actualBirthDateMs,
+                                weaningDateMs = if (stage == BirthStage.WEANED) weaningDateMs else initial?.weaningDateMs,
                                 stage = stage.name,
                                 bornAlive = aliveText.toLongOrNull() ?: 0L,
                                 bornDead = deadText.toLongOrNull() ?: 0L,

@@ -139,6 +139,16 @@ service cloud.firestore {
         data.updatedAt is timestamp && data.updatedAt <= request.time;
     }
 
+    function isValidFarmSettings(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.palpationDays is int && data.palpationDays >= 1 && data.palpationDays <= 60 &&
+        data.nestBoxDays is int && data.nestBoxDays >= 1 && data.nestBoxDays <= 60 &&
+        data.gestationDays is int && data.gestationDays >= 10 && data.gestationDays <= 90 &&
+        data.weaningDays is int && data.weaningDays >= 10 && data.weaningDays <= 120 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
     // --- Collection Rules (User-Scoped Subcollections) ---
 
     match /users/{userId} {
@@ -258,6 +268,25 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly(['logType', 'title', 'cageCode', 'temperatureC', 'humidityPct', 'count', 'logDateMs', 'notes', 'updatedAt']);
 
         allow delete: if isOwner(userId) && isValidId(logId);
+      }
+
+      match /settings/{settingId} {
+        allow get: if isOwner(userId) && isValidId(settingId);
+        allow list: if false;
+
+        allow create: if isOwner(userId) && isValidId(settingId) &&
+          incoming().keys().hasAll(['userId', 'palpationDays', 'nestBoxDays', 'gestationDays', 'weaningDays', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'palpationDays', 'nestBoxDays', 'gestationDays', 'weaningDays', 'createdAt', 'updatedAt']) &&
+          isValidFarmSettings(incoming(), userId);
+
+        allow update: if isOwner(userId) && isValidId(settingId) &&
+          isValidFarmSettings(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidServerTimestamp(incoming().updatedAt) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['palpationDays', 'nestBoxDays', 'gestationDays', 'weaningDays', 'updatedAt']);
+
+        allow delete: if false;
       }
     }
   }

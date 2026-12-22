@@ -11,6 +11,7 @@ import com.example.data.FarmAlert
 import com.example.data.FarmLog
 import com.example.data.FarmLogType
 import com.example.data.FarmRepository
+import com.example.data.FarmSettings
 import com.example.data.FarmTransaction
 import com.example.data.FeedItem
 import com.example.data.HealthSchedule
@@ -45,7 +46,8 @@ data class FarmSnapshot(
     val feeds: List<FeedItem> = emptyList(),
     val schedules: List<HealthSchedule> = emptyList(),
     val transactions: List<FarmTransaction> = emptyList(),
-    val logs: List<FarmLog> = emptyList()
+    val logs: List<FarmLog> = emptyList(),
+    val settings: FarmSettings = FarmSettings()
 ) {
     val activeRabbits: List<Rabbit>
         get() = rabbits.filter { it.reproStatus != ReproStatus.SOLD.name }
@@ -172,7 +174,7 @@ data class FarmSnapshot(
                     }
                     BirthStage.BORN -> {
                         val actual = b.actualBirthDateMs ?: b.expectedDateMs
-                        val weanTarget = actual + 30L * DAY_MS
+                        val weanTarget = actual + settings.weaningDays * DAY_MS
                         val weanDiff = daysFromToday(weanTarget)
                         if (weanDiff <= 3 && b.weanedCount == 0L) {
                             result += FarmAlert(
@@ -248,7 +250,8 @@ class FarmViewModel(
         repository.observeFeeds(currentUserId),
         repository.observeHealthSchedules(currentUserId),
         repository.observeTransactions(currentUserId),
-        repository.observeFarmLogs(currentUserId)
+        repository.observeFarmLogs(currentUserId),
+        repository.observeFarmSettings(currentUserId)
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         FarmSnapshot(
@@ -261,7 +264,8 @@ class FarmViewModel(
                 }.thenBy { it.dueDateMs }
             ),
             transactions = (values[4] as List<FarmTransaction>).sortedByDescending { it.txDateMs },
-            logs = (values[5] as List<FarmLog>).sortedByDescending { it.logDateMs }
+            logs = (values[5] as List<FarmLog>).sortedByDescending { it.logDateMs },
+            settings = values[6] as FarmSettings
         )
     }
         .map<FarmSnapshot, UiState<FarmSnapshot>> { UiState.Success(it) }
@@ -303,9 +307,13 @@ class FarmViewModel(
 
     fun deleteRabbit(id: String) = runMutation("تم حذف السجل") { repository.deleteRabbit(id) }
 
-    fun saveBirth(record: BirthRecord) = runMutation(
+    fun saveBirth(record: BirthRecord, settings: FarmSettings) = runMutation(
         if (record.id.isBlank()) "تم تسجيل التلقيح وحساب مواعيد الولادة تلقائياً" else "تم تحديث سجل الولادة"
-    ) { repository.saveBirth(record) }
+    ) { repository.saveBirth(record, settings) }
+
+    fun saveFarmSettings(settings: FarmSettings) = runMutation(
+        "تم حفظ إعدادات أيام الجس والولادة والفطام"
+    ) { repository.saveFarmSettings(settings) }
 
     fun updateBirthStage(
         id: String,

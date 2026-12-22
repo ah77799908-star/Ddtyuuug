@@ -38,6 +38,15 @@ enum class ReproStatus(val labelAr: String) {
 
     companion object {
         fun fromRaw(raw: String): ReproStatus = entries.firstOrNull { it.name == raw } ?: READY
+        fun forSex(sex: RabbitSex): List<ReproStatus> =
+            if (sex == RabbitSex.MALE) listOf(READY, RESTING, QUARANTINE, SOLD)
+            else entries
+    }
+
+    fun labelForSex(sex: RabbitSex): String = when {
+        sex == RabbitSex.MALE && this == READY -> "جاهز للتلقيح"
+        sex == RabbitSex.MALE && this == SOLD -> "مباع"
+        else -> labelAr
     }
 }
 
@@ -262,6 +271,19 @@ data class FarmLog(
     val count: Long = 0L,
     val logDateMs: Long = 0L,
     val notes: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class FarmSettings(
+    @DocumentId val id: String = "farm",
+    val userId: String = "",
+    val palpationDays: Long = PALPATION_DAYS,
+    val nestBoxDays: Long = NEST_BOX_DAYS,
+    val gestationDays: Long = GESTATION_DAYS,
+    val weaningDays: Long = WEANING_DAYS,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
