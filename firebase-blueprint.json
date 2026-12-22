@@ -1,0 +1,157 @@
+{
+  "entities": {
+    "Rabbit": {
+      "title": "Rabbit",
+      "description": "A rabbit in the farm herd (mother/doe, father/buck, or young stock).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID" },
+        "tagCode": { "type": "string", "description": "Ear tag or ID code" },
+        "name": { "type": "string", "description": "Display name" },
+        "breed": { "type": "string", "description": "Rabbit breed" },
+        "sex": { "type": "string", "enum": ["FEMALE", "MALE"] },
+        "cageCode": { "type": "string", "description": "Battery or cage location" },
+        "birthDateMs": { "type": "number", "description": "Birth date epoch millis" },
+        "weightKg": { "type": "number", "description": "Current weight in kilograms" },
+        "reproStatus": { "type": "string", "enum": ["READY", "MATED", "PREGNANT", "NURSING", "RESTING", "QUARANTINE", "SOLD"] },
+        "healthStatus": { "type": "string", "enum": ["HEALTHY", "MONITOR", "SICK", "TREATING"] },
+        "notes": { "type": "string", "description": "Optional notes" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Set via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Set via FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "tagCode", "name", "breed", "sex", "cageCode", "birthDateMs", "weightKg", "reproStatus", "healthStatus", "createdAt", "updatedAt"]
+    },
+    "BirthRecord": {
+      "title": "BirthRecord",
+      "description": "Mating, pregnancy, kindling (birth), and weaning record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "motherTag": { "type": "string" },
+        "fatherTag": { "type": "string" },
+        "cageCode": { "type": "string" },
+        "matingDateMs": { "type": "number" },
+        "palpationDateMs": { "type": "number" },
+        "nestBoxDateMs": { "type": "number" },
+        "expectedDateMs": { "type": "number" },
+        "actualBirthDateMs": { "type": "number" },
+        "stage": { "type": "string", "enum": ["MATED", "CONFIRMED", "BORN", "WEANED", "FAILED"] },
+        "bornAlive": { "type": "integer" },
+        "bornDead": { "type": "integer" },
+        "weanedCount": { "type": "integer" },
+        "weaningDateMs": { "type": "number" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "motherTag", "fatherTag", "cageCode", "matingDateMs", "palpationDateMs", "nestBoxDateMs", "expectedDateMs", "stage", "bornAlive", "bornDead", "weanedCount", "createdAt", "updatedAt"]
+    },
+    "FeedItem": {
+      "title": "FeedItem",
+      "description": "Feed stock item with daily consumption and reorder threshold.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "feedType": { "type": "string", "enum": ["LACTATING", "GROWER", "MAINTENANCE", "HAY", "SUPPLEMENT"] },
+        "stockKg": { "type": "number" },
+        "dailyUsageKg": { "type": "number" },
+        "minThresholdKg": { "type": "number" },
+        "unitCost": { "type": "number" },
+        "supplier": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "feedType", "stockKg", "dailyUsageKg", "minThresholdKg", "unitCost", "createdAt", "updatedAt"]
+    },
+    "HealthSchedule": {
+      "title": "HealthSchedule",
+      "description": "Medication course or vaccination reminder entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "entryType": { "type": "string", "enum": ["MEDICATION", "VACCINE"] },
+        "title": { "type": "string" },
+        "targetName": { "type": "string" },
+        "dosage": { "type": "string" },
+        "reason": { "type": "string" },
+        "dueDateMs": { "type": "number" },
+        "repeatDays": { "type": "integer" },
+        "withdrawalDays": { "type": "integer" },
+        "status": { "type": "string", "enum": ["PENDING", "DONE", "SKIPPED"] },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "entryType", "title", "targetName", "dosage", "dueDateMs", "repeatDays", "withdrawalDays", "status", "createdAt", "updatedAt"]
+    },
+    "FarmTransaction": {
+      "title": "FarmTransaction",
+      "description": "Sales and expense financial transaction.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "txType": { "type": "string", "enum": ["SALE", "EXPENSE"] },
+        "category": { "type": "string", "enum": ["MEAT", "BREEDER", "KITS", "MANURE", "FEED", "MEDICINE", "VACCINE", "UTILITIES", "LABOR", "EQUIPMENT", "OTHER"] },
+        "title": { "type": "string" },
+        "partyName": { "type": "string" },
+        "phone": { "type": "string" },
+        "quantity": { "type": "integer" },
+        "weightKg": { "type": "number" },
+        "amount": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["PAID", "PARTIAL", "PENDING"] },
+        "txDateMs": { "type": "number" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "txType", "category", "title", "quantity", "weightKg", "amount", "paymentStatus", "txDateMs", "createdAt", "updatedAt"]
+    },
+    "FarmLog": {
+      "title": "FarmLog",
+      "description": "Daily climate (temp/humidity) or mortality/inspection log.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "logType": { "type": "string", "enum": ["CLIMATE", "MORTALITY", "CHECK"] },
+        "title": { "type": "string" },
+        "cageCode": { "type": "string" },
+        "temperatureC": { "type": "number" },
+        "humidityPct": { "type": "number" },
+        "count": { "type": "integer" },
+        "logDateMs": { "type": "number" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "logType", "title", "temperatureC", "humidityPct", "count", "logDateMs", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/rabbits/{rabbitId}": {
+      "schema": { "$ref": "#/entities/Rabbit" },
+      "description": "Per-user rabbit herd registry"
+    },
+    "/users/{userId}/births/{birthId}": {
+      "schema": { "$ref": "#/entities/BirthRecord" },
+      "description": "Per-user mating, birth, and weaning records"
+    },
+    "/users/{userId}/feeds/{feedId}": {
+      "schema": { "$ref": "#/entities/FeedItem" },
+      "description": "Per-user feed inventory and consumption"
+    },
+    "/users/{userId}/medications/{medId}": {
+      "schema": { "$ref": "#/entities/HealthSchedule" },
+      "description": "Per-user medication schedules and vaccination alerts"
+    },
+    "/users/{userId}/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/FarmTransaction" },
+      "description": "Per-user sales and expenses ledger"
+    },
+    "/users/{userId}/farmLogs/{logId}": {
+      "schema": { "$ref": "#/entities/FarmLog" },
+      "description": "Per-user climate checks and mortality logs"
+    }
+  }
+}

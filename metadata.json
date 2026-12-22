@@ -1,0 +1,6 @@
+{
+  "name": "مزرعة الأرانب",
+  "description": "تطبيق شامل لإدارة مزرعة الأرانب: القطيع والبطاريات، الولادات والمواليد، مخزون الأعلاف، صحة الأمهات وجدول الأدوية، تنبيهات التطعيمات، المبيعات والمصروفات.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

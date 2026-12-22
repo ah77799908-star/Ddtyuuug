@@ -1,0 +1,23 @@
+<resources>
+    <string name="app_name">مزرعة الأرانب</string>
+    <string name="app_tagline">إدارة ذكية ومتكاملة لمزرعتك من التلقيح حتى البيع</string>
+    <string name="sign_in_with_google">المتابعة بحساب Google</string>
+    <string name="sign_out">تسجيل الخروج</string>
+    <string name="notification_channel_name">تنبيهات مزرعة الأرانب</string>
+    <string name="notification_channel_desc">تذكيرات التطعيمات والأدوية ومواعيد الولادات والأعلاف</string>
+    <string name="tab_home">الرئيسية</string>
+    <string name="tab_herd">القطيع</string>
+    <string name="tab_births">الولادات</string>
+    <string name="tab_care">العناية</string>
+    <string name="tab_finance">المالية</string>
+    <string name="hero_subtitle">لوحة التحكم اليومية</string>
+    <string name="save">حفظ</string>
+    <string name="cancel">إلغاء</string>
+    <string name="delete">حذف</string>
+    <string name="retry">إعادة المحاولة</string>
+    <string name="search_herd_hint">ابحث برقم الأرنب أو البطارية أو الاسم...</string>
+    <string name="alerts_title">تنبيهات ومهام اليوم</string>
+    <string name="quick_actions">إجراءات سريعة</string>
+    <string name="account_title">الحساب والتنبيهات</string>
+    <string name="send_alert_notification">إرسال ملخص التنبيهات كإشعار</string>
+</resources>

@@ -1,0 +1,264 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Hardened global helpers ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOptStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptNum(data, key, minVal, maxVal) {
+      return !(key in data) || (data[key] is number && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    function isValidServerTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- Validation Helpers ---
+
+    function isValidRabbit(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.tagCode is string && data.tagCode.size() >= 1 && data.tagCode.size() <= 40 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.breed is string && data.breed.size() >= 1 && data.breed.size() <= 80 &&
+        data.sex in ['FEMALE', 'MALE'] &&
+        data.cageCode is string && data.cageCode.size() >= 1 && data.cageCode.size() <= 40 &&
+        data.birthDateMs is number && data.birthDateMs >= 0 && data.birthDateMs <= 4102444800000 &&
+        data.weightKg is number && data.weightKg >= 0 && data.weightKg <= 25 &&
+        data.reproStatus in ['READY', 'MATED', 'PREGNANT', 'NURSING', 'RESTING', 'QUARANTINE', 'SOLD'] &&
+        data.healthStatus in ['HEALTHY', 'MONITOR', 'SICK', 'TREATING'] &&
+        isOptStr(data, 'notes', 600) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidBirth(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.motherTag is string && data.motherTag.size() >= 1 && data.motherTag.size() <= 60 &&
+        data.fatherTag is string && data.fatherTag.size() <= 60 &&
+        data.cageCode is string && data.cageCode.size() >= 1 && data.cageCode.size() <= 40 &&
+        data.matingDateMs is number && data.matingDateMs >= 0 && data.matingDateMs <= 4102444800000 &&
+        data.palpationDateMs is number && data.palpationDateMs >= 0 && data.palpationDateMs <= 4102444800000 &&
+        data.nestBoxDateMs is number && data.nestBoxDateMs >= 0 && data.nestBoxDateMs <= 4102444800000 &&
+        data.expectedDateMs is number && data.expectedDateMs >= 0 && data.expectedDateMs <= 4102444800000 &&
+        isOptNum(data, 'actualBirthDateMs', 0, 4102444800000) &&
+        isOptNum(data, 'weaningDateMs', 0, 4102444800000) &&
+        data.stage in ['MATED', 'CONFIRMED', 'BORN', 'WEANED', 'FAILED'] &&
+        data.bornAlive is int && data.bornAlive >= 0 && data.bornAlive <= 40 &&
+        data.bornDead is int && data.bornDead >= 0 && data.bornDead <= 40 &&
+        data.weanedCount is int && data.weanedCount >= 0 && data.weanedCount <= 40 &&
+        isOptStr(data, 'notes', 600) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidFeed(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.feedType in ['LACTATING', 'GROWER', 'MAINTENANCE', 'HAY', 'SUPPLEMENT'] &&
+        data.stockKg is number && data.stockKg >= 0 && data.stockKg <= 100000 &&
+        data.dailyUsageKg is number && data.dailyUsageKg >= 0 && data.dailyUsageKg <= 10000 &&
+        data.minThresholdKg is number && data.minThresholdKg >= 0 && data.minThresholdKg <= 100000 &&
+        data.unitCost is number && data.unitCost >= 0 && data.unitCost <= 100000 &&
+        isOptStr(data, 'supplier', 100) &&
+        isOptStr(data, 'notes', 500) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidHealthSchedule(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.entryType in ['MEDICATION', 'VACCINE'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.targetName is string && data.targetName.size() >= 1 && data.targetName.size() <= 100 &&
+        data.dosage is string && data.dosage.size() <= 100 &&
+        isOptStr(data, 'reason', 200) &&
+        data.dueDateMs is number && data.dueDateMs >= 0 && data.dueDateMs <= 4102444800000 &&
+        data.repeatDays is int && data.repeatDays >= 0 && data.repeatDays <= 1095 &&
+        data.withdrawalDays is int && data.withdrawalDays >= 0 && data.withdrawalDays <= 180 &&
+        data.status in ['PENDING', 'DONE', 'SKIPPED'] &&
+        isOptStr(data, 'notes', 600) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTransaction(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.txType in ['SALE', 'EXPENSE'] &&
+        data.category in ['MEAT', 'BREEDER', 'KITS', 'MANURE', 'FEED', 'MEDICINE', 'VACCINE', 'UTILITIES', 'LABOR', 'EQUIPMENT', 'OTHER'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        isOptStr(data, 'partyName', 100) &&
+        isOptStr(data, 'phone', 40) &&
+        data.quantity is int && data.quantity >= 0 && data.quantity <= 100000 &&
+        data.weightKg is number && data.weightKg >= 0 && data.weightKg <= 100000 &&
+        data.amount is number && data.amount >= 0 && data.amount <= 100000000 &&
+        data.paymentStatus in ['PAID', 'PARTIAL', 'PENDING'] &&
+        data.txDateMs is number && data.txDateMs >= 0 && data.txDateMs <= 4102444800000 &&
+        isOptStr(data, 'notes', 600) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidFarmLog(data, userId) {
+      return data.userId is string && data.userId == userId &&
+        data.logType in ['CLIMATE', 'MORTALITY', 'CHECK'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        isOptStr(data, 'cageCode', 40) &&
+        data.temperatureC is number && data.temperatureC >= -20 && data.temperatureC <= 70 &&
+        data.humidityPct is number && data.humidityPct >= 0 && data.humidityPct <= 100 &&
+        data.count is int && data.count >= 0 && data.count <= 10000 &&
+        data.logDateMs is number && data.logDateMs >= 0 && data.logDateMs <= 4102444800000 &&
+        isOptStr(data, 'notes', 600) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- Collection Rules (User-Scoped Subcollections) ---
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create, update, delete: if false;
+
+      match /rabbits/{rabbitId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(rabbitId);
+
+        allow create: if isOwner(userId) && isValidId(rabbitId) &&
+          incoming().keys().hasAll(['userId', 'tagCode', 'name', 'breed', 'sex', 'cageCode', 'birthDateMs', 'weightKg', 'reproStatus', 'healthStatus', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'tagCode', 'name', 'breed', 'sex', 'cageCode', 'birthDateMs', 'weightKg', 'reproStatus', 'healthStatus', 'notes', 'createdAt', 'updatedAt']) &&
+          isValidRabbit(incoming(), userId);
+
+        allow update: if isOwner(userId) && isValidId(rabbitId) &&
+          isValidRabbit(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidServerTimestamp(incoming().updatedAt) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['tagCode', 'name', 'breed', 'sex', 'cageCode', 'birthDateMs', 'weightKg', 'reproStatus', 'healthStatus', 'notes', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(rabbitId);
+      }
+
+      match /births/{birthId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(birthId);
+
+        allow create: if isOwner(userId) && isValidId(birthId) &&
+          incoming().keys().hasAll(['userId', 'motherTag', 'fatherTag', 'cageCode', 'matingDateMs', 'palpationDateMs', 'nestBoxDateMs', 'expectedDateMs', 'stage', 'bornAlive', 'bornDead', 'weanedCount', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'motherTag', 'fatherTag', 'cageCode', 'matingDateMs', 'palpationDateMs', 'nestBoxDateMs', 'expectedDateMs', 'actualBirthDateMs', 'weaningDateMs', 'stage', 'bornAlive', 'bornDead', 'weanedCount', 'notes', 'createdAt', 'updatedAt']) &&
+          isValidBirth(incoming(), userId);
+
+        allow update: if isOwner(userId) && isValidId(birthId) &&
+          isValidBirth(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidServerTimestamp(incoming().updatedAt) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['motherTag', 'fatherTag', 'cageCode', 'matingDateMs', 'palpationDateMs', 'nestBoxDateMs', 'expectedDateMs', 'actualBirthDateMs', 'weaningDateMs', 'stage', 'bornAlive', 'bornDead', 'weanedCount', 'notes', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(birthId);
+      }
+
+      match /feeds/{feedId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(feedId);
+
+        allow create: if isOwner(userId) && isValidId(feedId) &&
+          incoming().keys().hasAll(['userId', 'name', 'feedType', 'stockKg', 'dailyUsageKg', 'minThresholdKg', 'unitCost', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'name', 'feedType', 'stockKg', 'dailyUsageKg', 'minThresholdKg', 'unitCost', 'supplier', 'notes', 'createdAt', 'updatedAt']) &&
+          isValidFeed(incoming(), userId);
+
+        allow update: if isOwner(userId) && isValidId(feedId) &&
+          isValidFeed(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidServerTimestamp(incoming().updatedAt) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'feedType', 'stockKg', 'dailyUsageKg', 'minThresholdKg', 'unitCost', 'supplier', 'notes', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(feedId);
+      }
+
+      match /medications/{medId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(medId);
+
+        allow create: if isOwner(userId) && isValidId(medId) &&
+          incoming().keys().hasAll(['userId', 'entryType', 'title', 'targetName', 'dosage', 'dueDateMs', 'repeatDays', 'withdrawalDays', 'status', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'entryType', 'title', 'targetName', 'dosage', 'reason', 'dueDateMs', 'repeatDays', 'withdrawalDays', 'status', 'notes', 'createdAt', 'updatedAt']) &&
+          isValidHealthSchedule(incoming(), userId);
+
+        allow update: if isOwner(userId) && isValidId(medId) &&
+          isValidHealthSchedule(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidServerTimestamp(incoming().updatedAt) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['entryType', 'title', 'targetName', 'dosage', 'reason', 'dueDateMs', 'repeatDays', 'withdrawalDays', 'status', 'notes', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(medId);
+      }
+
+      match /transactions/{txId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(txId);
+
+        allow create: if isOwner(userId) && isValidId(txId) &&
+          incoming().keys().hasAll(['userId', 'txType', 'category', 'title', 'quantity', 'weightKg', 'amount', 'paymentStatus', 'txDateMs', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'txType', 'category', 'title', 'partyName', 'phone', 'quantity', 'weightKg', 'amount', 'paymentStatus', 'txDateMs', 'notes', 'createdAt', 'updatedAt']) &&
+          isValidTransaction(incoming(), userId);
+
+        allow update: if isOwner(userId) && isValidId(txId) &&
+          isValidTransaction(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidServerTimestamp(incoming().updatedAt) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['txType', 'category', 'title', 'partyName', 'phone', 'quantity', 'weightKg', 'amount', 'paymentStatus', 'txDateMs', 'notes', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(txId);
+      }
+
+      match /farmLogs/{logId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(logId);
+
+        allow create: if isOwner(userId) && isValidId(logId) &&
+          incoming().keys().hasAll(['userId', 'logType', 'title', 'temperatureC', 'humidityPct', 'count', 'logDateMs', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'logType', 'title', 'cageCode', 'temperatureC', 'humidityPct', 'count', 'logDateMs', 'notes', 'createdAt', 'updatedAt']) &&
+          isValidFarmLog(incoming(), userId);
+
+        allow update: if isOwner(userId) && isValidId(logId) &&
+          isValidFarmLog(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidServerTimestamp(incoming().updatedAt) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['logType', 'title', 'cageCode', 'temperatureC', 'humidityPct', 'count', 'logDateMs', 'notes', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(logId);
+      }
+    }
+  }
+}
