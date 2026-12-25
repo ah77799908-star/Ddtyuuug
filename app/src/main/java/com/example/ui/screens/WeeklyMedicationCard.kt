@@ -65,6 +65,16 @@ import com.example.util.formatDateAr
 import com.example.util.isSameDay
 import com.example.util.startOfDayMs
 import com.example.util.weekDaysFrom
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.graphics.graphicsLayer
 import kotlin.math.roundToLong
 
 fun scheduleMatchesDay(item: HealthSchedule, targetDayMs: Long): Boolean {
@@ -72,7 +82,9 @@ fun scheduleMatchesDay(item: HealthSchedule, targetDayMs: Long): Boolean {
     val dayStart = startOfDayMs(targetDayMs)
     val dueStart = startOfDayMs(item.dueDateMs)
     if (dayStart == dueStart) return true
-    if (item.repeatDays > 0L && dayStart > dueStart) {
+    // Only project future repeating doses from PENDING items;
+    // DONE items already created their next PENDING dose in Firestore.
+    if (item.status == ScheduleStatus.PENDING.name && item.repeatDays > 0L && dayStart > dueStart) {
         val diffDays = ((dayStart - dueStart).toDouble() / DAY_MS.toDouble()).roundToLong()
         return diffDays >= 0L && diffDays % item.repeatDays == 0L
     }
@@ -189,8 +201,16 @@ fun WeeklyMedicationCard(
                     val isSelected = isSameDay(dayMs, activeSelectedDay)
                     val isToday = isSameDay(dayMs, todayStart)
                     val dayItems = schedules.filter { scheduleMatchesDay(it, dayMs) }
-                    val hasPending = dayItems.any { it.status != ScheduleStatus.DONE.name || !isSameDay(it.dueDateMs, dayMs) }
+                    val hasPending = dayItems.any { it.status == ScheduleStatus.PENDING.name }
                     val hasDoneOnly = dayItems.isNotEmpty() && !hasPending
+                    val chipScale by animateFloatAsState(
+                        targetValue = if (isSelected) 1.06f else 1f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium
+                        ),
+                        label = "day_chip_scale"
+                    )
 
                     Surface(
                         shape = RoundedCornerShape(14.dp),
@@ -203,6 +223,10 @@ fun WeeklyMedicationCard(
                             BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
                         } else null,
                         modifier = Modifier
+                            .graphicsLayer {
+                                scaleX = chipScale
+                                scaleY = chipScale
+                            }
                             .widthIn(min = 54.dp)
                             .heightIn(min = 66.dp)
                             .clip(RoundedCornerShape(14.dp))
@@ -258,40 +282,49 @@ fun WeeklyMedicationCard(
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "${dayNameAr(activeSelectedDay)} (${formatDateAr(activeSelectedDay)})",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = "${daySchedules.size} موعد",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            AnimatedContent(
+                targetState = activeSelectedDay to daySchedules,
+                transitionSpec = {
+                    (fadeIn() + slideInVertically { it / 8 })
+                        .togetherWith(fadeOut() + slideOutVertically { -it / 8 })
+                },
+                label = "weekly_day_content"
+            ) { (dayMs, itemsForDay) ->
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "${dayNameAr(dayMs)} (${formatDateAr(dayMs)})",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = "${itemsForDay.size} موعد",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
 
-            if (daySchedules.isEmpty()) {
-                Text(
-                    text = "لا توجد أدوية أو تطعيمات مجدولة في هذا اليوم",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp)
-                )
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    daySchedules.forEach { item ->
-                        val isVaccine = item.entryType == ScheduleType.VACCINE.name
-                        val isExactDay = isSameDay(item.dueDateMs, activeSelectedDay)
-                        val isDone = isExactDay && item.status == ScheduleStatus.DONE.name
+                    if (itemsForDay.isEmpty()) {
+                        Text(
+                            text = "لا توجد أدوية أو تطعيمات مجدولة في هذا اليوم",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp)
+                        )
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            itemsForDay.forEach { item ->
+                                val isVaccine = item.entryType == ScheduleType.VACCINE.name
+                                val isExactDay = isSameDay(item.dueDateMs, dayMs)
+                                val isDone = isExactDay && item.status == ScheduleStatus.DONE.name
 
                         Surface(
                             shape = MaterialTheme.shapes.medium,
@@ -357,6 +390,8 @@ fun WeeklyMedicationCard(
                             }
                         }
                     }
+                }
+            }
                 }
             }
 

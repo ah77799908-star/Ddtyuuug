@@ -9,6 +9,16 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -258,7 +268,11 @@ private fun FarmMainScaffold(
                 }
             },
             floatingActionButton = {
-                if (selectedTab != 0) {
+                AnimatedVisibility(
+                    visible = selectedTab != 0,
+                    enter = scaleIn(tween(220)) + fadeIn(tween(180)),
+                    exit = scaleOut(tween(160)) + fadeOut(tween(140))
+                ) {
                     FloatingActionButton(
                         onClick = {
                             activeSheet = when (selectedTab) {
@@ -350,58 +364,73 @@ private fun FarmMainScaffold(
                         }
                         is UiState.Success -> {
                             val data = state.data
-                            when (selectedTab) {
-                                0 -> DashboardScreen(
-                                    snapshot = data,
-                                    userName = userName,
-                                    onNavigateTab = { selectedTab = it },
-                                    onQuickAddBirth = { activeSheet = ActiveSheet.BirthEdit(null) },
-                                    onQuickAddSchedule = { activeSheet = ActiveSheet.ScheduleEdit(null) },
-                                    onQuickAddSale = { activeSheet = ActiveSheet.TxEdit(null, TxType.SALE) },
-                                    onQuickAddClimate = { activeSheet = ActiveSheet.LogEdit(null, FarmLogType.CLIMATE) },
-                                    onOpenSettings = { activeSheet = ActiveSheet.Settings },
-                                    onOpenAccount = { activeSheet = ActiveSheet.Account }
-                                )
-                                1 -> HerdScreen(
-                                    rabbits = data.rabbits,
-                                    onAddRabbit = { activeSheet = ActiveSheet.RabbitEdit(null) },
-                                    onEditRabbit = { activeSheet = ActiveSheet.RabbitEdit(it) },
-                                    onDeleteRabbit = viewModel::deleteRabbit
-                                )
-                                2 -> BirthsScreen(
-                                    births = data.births,
-                                    settings = data.settings,
-                                    onAddBirth = { activeSheet = ActiveSheet.BirthEdit(null) },
-                                    onEditBirth = { activeSheet = ActiveSheet.BirthEdit(it) },
-                                    onUpdateStage = viewModel::updateBirthStage,
-                                    onDeleteBirth = viewModel::deleteBirth
-                                )
-                                3 -> HealthFeedScreen(
-                                    selectedSection = careSection,
-                                    onSectionChange = { careSection = it },
-                                    schedules = data.schedules,
-                                    feeds = data.feeds,
-                                    logs = data.logs,
-                                    onAddSchedule = { activeSheet = ActiveSheet.ScheduleEdit(null) },
-                                    onAddScheduleForDate = { dayMs -> activeSheet = ActiveSheet.ScheduleEdit(null, dayMs) },
-                                    onEditSchedule = { activeSheet = ActiveSheet.ScheduleEdit(it) },
-                                    onCompleteSchedule = viewModel::completeHealthSchedule,
-                                    onDeleteSchedule = viewModel::deleteHealthSchedule,
-                                    onAddFeed = { activeSheet = ActiveSheet.FeedEdit(null) },
-                                    onEditFeed = { activeSheet = ActiveSheet.FeedEdit(it) },
-                                    onAdjustFeedStock = viewModel::adjustFeedStock,
-                                    onDeleteFeed = viewModel::deleteFeed,
-                                    onAddLog = { activeSheet = ActiveSheet.LogEdit(null, FarmLogType.CLIMATE) },
-                                    onEditLog = { activeSheet = ActiveSheet.LogEdit(it) },
-                                    onDeleteLog = viewModel::deleteFarmLog
-                                )
-                                4 -> FinanceScreen(
-                                    transactions = data.transactions,
-                                    onAddTransaction = { activeSheet = ActiveSheet.TxEdit(null, TxType.SALE) },
-                                    onEditTransaction = { activeSheet = ActiveSheet.TxEdit(it) },
-                                    onMarkPaid = viewModel::markTransactionPaid,
-                                    onDeleteTransaction = viewModel::deleteTransaction
-                                )
+                            AnimatedContent(
+                                targetState = selectedTab,
+                                transitionSpec = {
+                                    val forward = targetState > initialState
+                                    (fadeIn(tween(220)) + slideInHorizontally(tween(260)) {
+                                        if (forward) -it / 10 else it / 10
+                                    }).togetherWith(
+                                        fadeOut(tween(170)) + slideOutHorizontally(tween(200)) {
+                                            if (forward) it / 12 else -it / 12
+                                        }
+                                    )
+                                },
+                                label = "main_tab_transition"
+                            ) { tab ->
+                                when (tab) {
+                                    0 -> DashboardScreen(
+                                        snapshot = data,
+                                        userName = userName,
+                                        onNavigateTab = { selectedTab = it },
+                                        onQuickAddBirth = { activeSheet = ActiveSheet.BirthEdit(null) },
+                                        onQuickAddSchedule = { activeSheet = ActiveSheet.ScheduleEdit(null) },
+                                        onQuickAddSale = { activeSheet = ActiveSheet.TxEdit(null, TxType.SALE) },
+                                        onQuickAddClimate = { activeSheet = ActiveSheet.LogEdit(null, FarmLogType.CLIMATE) },
+                                        onOpenSettings = { activeSheet = ActiveSheet.Settings },
+                                        onOpenAccount = { activeSheet = ActiveSheet.Account }
+                                    )
+                                    1 -> HerdScreen(
+                                        rabbits = data.rabbits,
+                                        onAddRabbit = { activeSheet = ActiveSheet.RabbitEdit(null) },
+                                        onEditRabbit = { activeSheet = ActiveSheet.RabbitEdit(it) },
+                                        onDeleteRabbit = viewModel::deleteRabbit
+                                    )
+                                    2 -> BirthsScreen(
+                                        births = data.births,
+                                        settings = data.settings,
+                                        onAddBirth = { activeSheet = ActiveSheet.BirthEdit(null) },
+                                        onEditBirth = { activeSheet = ActiveSheet.BirthEdit(it) },
+                                        onUpdateStage = viewModel::updateBirthStage,
+                                        onDeleteBirth = viewModel::deleteBirth
+                                    )
+                                    3 -> HealthFeedScreen(
+                                        selectedSection = careSection,
+                                        onSectionChange = { careSection = it },
+                                        schedules = data.schedules,
+                                        feeds = data.feeds,
+                                        logs = data.logs,
+                                        onAddSchedule = { activeSheet = ActiveSheet.ScheduleEdit(null) },
+                                        onAddScheduleForDate = { dayMs -> activeSheet = ActiveSheet.ScheduleEdit(null, dayMs) },
+                                        onEditSchedule = { activeSheet = ActiveSheet.ScheduleEdit(it) },
+                                        onCompleteSchedule = viewModel::completeHealthSchedule,
+                                        onDeleteSchedule = viewModel::deleteHealthSchedule,
+                                        onAddFeed = { activeSheet = ActiveSheet.FeedEdit(null) },
+                                        onEditFeed = { activeSheet = ActiveSheet.FeedEdit(it) },
+                                        onAdjustFeedStock = viewModel::adjustFeedStock,
+                                        onDeleteFeed = viewModel::deleteFeed,
+                                        onAddLog = { activeSheet = ActiveSheet.LogEdit(null, FarmLogType.CLIMATE) },
+                                        onEditLog = { activeSheet = ActiveSheet.LogEdit(it) },
+                                        onDeleteLog = viewModel::deleteFarmLog
+                                    )
+                                    4 -> FinanceScreen(
+                                        transactions = data.transactions,
+                                        onAddTransaction = { activeSheet = ActiveSheet.TxEdit(null, TxType.SALE) },
+                                        onEditTransaction = { activeSheet = ActiveSheet.TxEdit(it) },
+                                        onMarkPaid = viewModel::markTransactionPaid,
+                                        onDeleteTransaction = viewModel::deleteTransaction
+                                    )
+                                }
                             }
                         }
                     }
@@ -423,6 +452,7 @@ private fun FarmMainScaffold(
         is ActiveSheet.BirthEdit -> BirthFormSheet(
             initial = sheet.birth,
             rabbits = snapshotData.rabbits,
+            births = snapshotData.births,
             settings = snapshotData.settings,
             onDismiss = { activeSheet = null },
             onSave = {

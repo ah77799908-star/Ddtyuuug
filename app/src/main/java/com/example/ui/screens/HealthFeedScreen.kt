@@ -38,7 +38,16 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -120,93 +129,112 @@ fun HealthFeedScreen(
             }
         }
 
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 100.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            when (selectedSection) {
-                0 -> {
-                    item(key = "weekly_medication_card") {
-                        WeeklyMedicationCard(
-                            schedules = schedules,
-                            onAddScheduleForDate = onAddScheduleForDate,
-                            onEditSchedule = onEditSchedule,
-                            onCompleteSchedule = onCompleteSchedule
-                        )
+        AnimatedContent(
+            targetState = selectedSection,
+            transitionSpec = {
+                val forward = targetState > initialState
+                (fadeIn(tween(200)) + slideInHorizontally(tween(240)) {
+                    if (forward) -it / 10 else it / 10
+                }).togetherWith(
+                    fadeOut(tween(150)) + slideOutHorizontally(tween(180)) {
+                        if (forward) it / 12 else -it / 12
                     }
-                    if (schedules.isEmpty()) {
-                        item {
-                            EmptyStateCard(
-                                icon = Icons.Rounded.Vaccines,
-                                title = "لا توجد تطعيمات أو أدوية مجدولة",
-                                subtitle = "أضف جدول التسمم الدموي الفيروسي والبكتيري والعلاجات مع فترة السحب وتنبيه التكرار التلقائي.",
-                                actionLabel = "إضافة تطعيم أو دواء",
-                                onAction = onAddSchedule
+                )
+            },
+            label = "care_section_transition",
+            modifier = Modifier.fillMaxSize()
+        ) { section ->
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 100.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                when (section) {
+                    0 -> {
+                        item(key = "weekly_medication_card") {
+                            WeeklyMedicationCard(
+                                schedules = schedules,
+                                onAddScheduleForDate = onAddScheduleForDate,
+                                onEditSchedule = onEditSchedule,
+                                onCompleteSchedule = onCompleteSchedule
                             )
                         }
-                    } else {
-                        item(key = "all_schedules_header") {
-                            Text(
-                                text = "كل المواعيد المسجّلة (${schedules.size})",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 4.dp)
-                            )
-                        }
-                        items(schedules, key = { it.id }) { item ->
-                            ScheduleCard(
-                                item = item,
-                                onEdit = { onEditSchedule(item) },
-                                onComplete = { onCompleteSchedule(item) },
-                                onDelete = { onDeleteSchedule(item.id) }
-                            )
-                        }
-                    }
-                }
-                1 -> {
-                    if (feeds.isEmpty()) {
-                        item {
-                            EmptyStateCard(
-                                icon = Icons.Rounded.Grass,
-                                title = "مخزون الأعلاف فارغ",
-                                subtitle = "سجّل أنواع العلف والاستهلاك اليومي ليحسب التطبيق عدد الأيام المتبقية وينبهك قبل النفاد.",
-                                actionLabel = "إضافة علف للمخزون",
-                                onAction = onAddFeed
-                            )
-                        }
-                    } else {
-                        items(feeds, key = { it.id }) { feed ->
-                            FeedCard(
-                                feed = feed,
-                                onEdit = { onEditFeed(feed) },
-                                onAdjustStock = { delta ->
-                                    onAdjustFeedStock(feed.id, (feed.stockKg + delta).coerceAtLeast(0.0))
-                                },
-                                onDelete = { onDeleteFeed(feed.id) }
-                            )
+                        if (schedules.isEmpty()) {
+                            item {
+                                EmptyStateCard(
+                                    icon = Icons.Rounded.Vaccines,
+                                    title = "لا توجد تطعيمات أو أدوية مجدولة",
+                                    subtitle = "أضف جدول التسمم الدموي الفيروسي والبكتيري والعلاجات مع فترة السحب وتنبيه التكرار التلقائي.",
+                                    actionLabel = "إضافة تطعيم أو دواء",
+                                    onAction = onAddSchedule
+                                )
+                            }
+                        } else {
+                            item(key = "all_schedules_header") {
+                                Text(
+                                    text = "كل المواعيد المسجّلة (${schedules.size})",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 4.dp)
+                                )
+                            }
+                            items(schedules, key = { it.id }) { item ->
+                                ScheduleCard(
+                                    item = item,
+                                    onEdit = { onEditSchedule(item) },
+                                    onComplete = { onCompleteSchedule(item) },
+                                    onDelete = { onDeleteSchedule(item.id) },
+                                    modifier = Modifier.animateItem()
+                                )
+                            }
                         }
                     }
-                }
-                else -> {
-                    if (logs.isEmpty()) {
-                        item {
-                            EmptyStateCard(
-                                icon = Icons.Rounded.Thermostat,
-                                title = "لا توجد قراءات يومية مسجّلة",
-                                subtitle = "راقب درجة حرارة العنبر والرطوبة (مع تحذير الإجهاد الحراري فوق 28°م) وسجّل حالات النفوق لمعرفة الأسباب.",
-                                actionLabel = "إضافة قراءة أو سجل",
-                                onAction = onAddLog
-                            )
+                    1 -> {
+                        if (feeds.isEmpty()) {
+                            item {
+                                EmptyStateCard(
+                                    icon = Icons.Rounded.Grass,
+                                    title = "مخزون الأعلاف فارغ",
+                                    subtitle = "سجّل أنواع العلف والاستهلاك اليومي ليحسب التطبيق عدد الأيام المتبقية وينبهك قبل النفاد.",
+                                    actionLabel = "إضافة علف للمخزون",
+                                    onAction = onAddFeed
+                                )
+                            }
+                        } else {
+                            items(feeds, key = { it.id }) { feed ->
+                                FeedCard(
+                                    feed = feed,
+                                    onEdit = { onEditFeed(feed) },
+                                    onAdjustStock = { delta ->
+                                        onAdjustFeedStock(feed.id, (feed.stockKg + delta).coerceAtLeast(0.0))
+                                    },
+                                    onDelete = { onDeleteFeed(feed.id) },
+                                    modifier = Modifier.animateItem()
+                                )
+                            }
                         }
-                    } else {
-                        items(logs, key = { it.id }) { log ->
-                            FarmLogCard(
-                                log = log,
-                                onEdit = { onEditLog(log) },
-                                onDelete = { onDeleteLog(log.id) }
-                            )
+                    }
+                    else -> {
+                        if (logs.isEmpty()) {
+                            item {
+                                EmptyStateCard(
+                                    icon = Icons.Rounded.Thermostat,
+                                    title = "لا توجد قراءات يومية مسجّلة",
+                                    subtitle = "راقب درجة حرارة العنبر والرطوبة (مع تحذير الإجهاد الحراري فوق 28°م) وسجّل حالات النفوق لمعرفة الأسباب.",
+                                    actionLabel = "إضافة قراءة أو سجل",
+                                    onAction = onAddLog
+                                )
+                            }
+                        } else {
+                            items(logs, key = { it.id }) { log ->
+                                FarmLogCard(
+                                    log = log,
+                                    onEdit = { onEditLog(log) },
+                                    onDelete = { onDeleteLog(log.id) },
+                                    modifier = Modifier.animateItem()
+                                )
+                            }
                         }
                     }
                 }
@@ -220,7 +248,8 @@ private fun ScheduleCard(
     item: HealthSchedule,
     onEdit: () -> Unit,
     onComplete: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val isVaccine = item.entryType == ScheduleType.VACCINE.name
     val isDone = item.status == ScheduleStatus.DONE.name
@@ -233,7 +262,7 @@ private fun ScheduleCard(
         else -> Triple(relativeDaysAr(item.dueDateMs), InfoBlue, InfoBlueBg)
     }
 
-    FarmCard(onClick = onEdit) {
+    FarmCard(onClick = onEdit, modifier = modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -345,14 +374,20 @@ private fun FeedCard(
     feed: FeedItem,
     onEdit: () -> Unit,
     onAdjustStock: (Double) -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val isLow = feed.isLowStock
     val days = feed.daysRemaining
     val maxRef = maxOf(feed.minThresholdKg * 3.0, feed.stockKg, 50.0)
-    val ratio = (feed.stockKg / maxRef).toFloat().coerceIn(0f, 1f)
+    val targetRatio = (feed.stockKg / maxRef).toFloat().coerceIn(0f, 1f)
+    val ratio by animateFloatAsState(
+        targetValue = targetRatio,
+        animationSpec = tween(durationMillis = 500),
+        label = "feed_stock_ratio"
+    )
 
-    FarmCard(onClick = onEdit) {
+    FarmCard(onClick = onEdit, modifier = modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -459,7 +494,8 @@ private fun FeedCard(
 private fun FarmLogCard(
     log: FarmLog,
     onEdit: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val type = FarmLogType.fromRaw(log.logType)
     val isHeat = type == FarmLogType.CLIMATE && log.temperatureC >= 28.0
@@ -469,7 +505,7 @@ private fun FarmLogCard(
         else -> InfoBlue to InfoBlueBg
     }
 
-    FarmCard(onClick = onEdit) {
+    FarmCard(onClick = onEdit, modifier = modifier) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,

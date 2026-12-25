@@ -51,6 +51,9 @@ import com.example.data.FarmTransaction
 import com.example.data.PaymentStatus
 import com.example.data.TxCategory
 import com.example.data.TxType
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import com.example.ui.components.AnimatedAppear
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.FarmCard
 import com.example.ui.components.StatusBadge
@@ -116,6 +119,7 @@ fun FinanceScreen(
 
         // Profit Summary Hero Card
         item {
+            AnimatedAppear(index = 0) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -145,10 +149,20 @@ fun FinanceScreen(
                         )
                     }
 
-                    // Visual Canvas comparison bar
+                    // Visual Canvas comparison bar (animated)
                     val maxVal = maxOf(totalSales, totalExpenses, 1.0)
-                    val salesFraction = (totalSales / maxVal).toFloat().coerceIn(0.03f, 1f)
-                    val expenseFraction = (totalExpenses / maxVal).toFloat().coerceIn(0.03f, 1f)
+                    val targetSales = (totalSales / maxVal).toFloat().coerceIn(0.03f, 1f)
+                    val targetExpense = (totalExpenses / maxVal).toFloat().coerceIn(0.03f, 1f)
+                    val salesFraction by animateFloatAsState(
+                        targetValue = targetSales,
+                        animationSpec = tween(durationMillis = 600),
+                        label = "sales_bar"
+                    )
+                    val expenseFraction by animateFloatAsState(
+                        targetValue = targetExpense,
+                        animationSpec = tween(durationMillis = 600),
+                        label = "expense_bar"
+                    )
 
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Canvas(
@@ -212,6 +226,7 @@ fun FinanceScreen(
                     }
                 }
             }
+            }
         }
 
         // Filter row
@@ -243,7 +258,8 @@ fun FinanceScreen(
                     tx = tx,
                     onClick = { onEditTransaction(tx) },
                     onMarkPaid = { onMarkPaid(tx.id) },
-                    onDelete = { onDeleteTransaction(tx.id) }
+                    onDelete = { onDeleteTransaction(tx.id) },
+                    modifier = Modifier.animateItem()
                 )
             }
         }
@@ -255,13 +271,14 @@ private fun TransactionCard(
     tx: FarmTransaction,
     onClick: () -> Unit,
     onMarkPaid: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val isSale = tx.txType == TxType.SALE.name
     val payStatus = PaymentStatus.fromRaw(tx.paymentStatus)
     val category = TxCategory.fromRaw(tx.category)
 
-    FarmCard(onClick = onClick) {
+    FarmCard(onClick = onClick, modifier = modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),

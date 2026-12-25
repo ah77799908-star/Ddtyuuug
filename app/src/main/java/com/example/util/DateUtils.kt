@@ -24,9 +24,10 @@ fun formatNumber(value: Double, decimals: Int = 1): String {
 fun formatCurrency(amount: Double): String = "${formatNumber(amount, 0)} ج.م"
 
 fun daysFromToday(targetMs: Long): Long {
-    val nowDay = System.currentTimeMillis() / DAY_MS
-    val targetDay = targetMs / DAY_MS
-    return targetDay - nowDay
+    if (targetMs <= 0L) return 0L
+    val nowDayStart = startOfDayMs(System.currentTimeMillis())
+    val targetDayStart = startOfDayMs(targetMs)
+    return Math.round((targetDayStart - nowDayStart).toDouble() / DAY_MS.toDouble())
 }
 
 fun relativeDaysAr(targetMs: Long): String {
@@ -65,6 +66,41 @@ fun startOfDayMs(epochMs: Long): Long {
     cal.set(java.util.Calendar.SECOND, 0)
     cal.set(java.util.Calendar.MILLISECOND, 0)
     return cal.timeInMillis
+}
+
+fun addDaysLocal(epochMs: Long, days: Int): Long {
+    val cal = java.util.Calendar.getInstance()
+    cal.timeInMillis = startOfDayMs(epochMs)
+    cal.add(java.util.Calendar.DAY_OF_MONTH, days)
+    return cal.timeInMillis
+}
+
+fun localToUtcMidnight(localMs: Long): Long {
+    val localCal = java.util.Calendar.getInstance()
+    localCal.timeInMillis = localMs
+    val utcCal = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"))
+    utcCal.clear()
+    utcCal.set(
+        localCal.get(java.util.Calendar.YEAR),
+        localCal.get(java.util.Calendar.MONTH),
+        localCal.get(java.util.Calendar.DAY_OF_MONTH),
+        0, 0, 0
+    )
+    return utcCal.timeInMillis
+}
+
+fun utcMidnightToLocalStartOfDay(utcMs: Long): Long {
+    val utcCal = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"))
+    utcCal.timeInMillis = utcMs
+    val localCal = java.util.Calendar.getInstance()
+    localCal.clear()
+    localCal.set(
+        utcCal.get(java.util.Calendar.YEAR),
+        utcCal.get(java.util.Calendar.MONTH),
+        utcCal.get(java.util.Calendar.DAY_OF_MONTH),
+        0, 0, 0
+    )
+    return localCal.timeInMillis
 }
 
 fun isSameDay(aMs: Long, bMs: Long): Boolean = startOfDayMs(aMs) == startOfDayMs(bMs)

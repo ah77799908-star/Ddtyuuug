@@ -1,8 +1,22 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +48,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +57,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -56,6 +72,37 @@ import com.example.ui.theme.UrgentRedBg
 import com.example.ui.theme.WarningAmber
 import com.example.ui.theme.WarningAmberBg
 import com.example.util.formatDateAr
+import com.example.util.localToUtcMidnight
+import com.example.util.utcMidnightToLocalStartOfDay
+import kotlinx.coroutines.delay
+
+@Composable
+fun AnimatedAppear(
+    index: Int = 0,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        val delayMs = (index.coerceIn(0, 6) * 45L)
+        if (delayMs > 0L) delay(delayMs)
+        visible = true
+    }
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = fadeIn(animationSpec = tween(durationMillis = 260)) +
+            slideInVertically(
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioLowBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                ),
+                initialOffsetY = { it / 6 }
+            )
+    ) {
+        content()
+    }
+}
 
 @Composable
 fun FarmCard(
@@ -66,8 +113,27 @@ fun FarmCard(
     contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable () -> Unit
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (onClick != null && isPressed) 0.97f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "farm_card_scale"
+    )
     val cardModifier = if (onClick != null) {
-        modifier.clickable(onClick = onClick)
+        modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = androidx.compose.material3.ripple(),
+                onClick = onClick
+            )
     } else modifier
     Surface(
         modifier = cardModifier.fillMaxWidth(),
@@ -287,6 +353,16 @@ fun EmptyStateCard(
     onAction: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val infiniteTransition = rememberInfiniteTransition(label = "empty_float")
+    val floatY by infiniteTransition.animateFloat(
+        initialValue = -4f,
+        targetValue = 4f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1800, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "empty_float_y"
+    )
     FarmCard(
         modifier = modifier,
         contentPadding = PaddingValues(28.dp)
@@ -298,6 +374,7 @@ fun EmptyStateCard(
         ) {
             Box(
                 modifier = Modifier
+                    .graphicsLayer { translationY = floatY }
                     .size(64.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.primaryContainer),
@@ -376,15 +453,18 @@ fun DatePickerField(
     }
 
     if (showDialog) {
+        val initialLocal = selectedDateMs.takeIf { it > 0L } ?: System.currentTimeMillis()
         val state = rememberDatePickerState(
-            initialSelectedDateMillis = selectedDateMs.takeIf { it > 0L } ?: System.currentTimeMillis()
+            initialSelectedDateMillis = localToUtcMidnight(initialLocal)
         )
         DatePickerDialog(
             onDismissRequest = { showDialog = false },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        state.selectedDateMillis?.let(onDateSelected)
+                        state.selectedDateMillis?.let { utcMs ->
+                            onDateSelected(utcMidnightToLocalStartOfDay(utcMs))
+                        }
                         showDialog = false
                     }
                 ) { Text("تأكيد") }

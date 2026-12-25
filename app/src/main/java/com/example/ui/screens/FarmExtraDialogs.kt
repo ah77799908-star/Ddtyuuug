@@ -60,6 +60,8 @@ import com.example.data.TxType
 import com.example.data.WEANING_DAYS
 import com.example.ui.components.DatePickerField
 import com.example.ui.components.FarmCard
+import com.example.util.addDaysLocal
+import com.example.util.startOfDayMs
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -204,9 +206,9 @@ fun ScheduleFormSheet(
     var dosage by remember { mutableStateOf(initial?.dosage ?: "0.5 سم تحت الجلد") }
     var dueDateMs by remember {
         mutableLongStateOf(
-            initial?.dueDateMs?.takeIf { it > 0 }
-                ?: defaultDateMs?.takeIf { it > 0 }
-                ?: (System.currentTimeMillis() + 3L * DAY_MS)
+            initial?.dueDateMs?.takeIf { it > 0 }?.let { startOfDayMs(it) }
+                ?: defaultDateMs?.takeIf { it > 0 }?.let { startOfDayMs(it) }
+                ?: addDaysLocal(System.currentTimeMillis(), 3)
         )
     }
     var repeatText by remember { mutableStateOf((initial?.repeatDays ?: 180L).toString()) }

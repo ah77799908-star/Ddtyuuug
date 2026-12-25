@@ -2,6 +2,8 @@ package com.example.data
 
 import android.content.Context
 import com.example.R
+import com.example.util.addDaysLocal
+import com.example.util.startOfDayMs
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -335,7 +337,7 @@ class FarmRepository(
                 "targetName" to target,
                 "dosage" to item.dosage.trim().take(100),
                 "reason" to item.reason.trim().take(200).ifEmpty { null },
-                "dueDateMs" to item.dueDateMs.coerceIn(0L, 4102444800000L),
+                "dueDateMs" to startOfDayMs(item.dueDateMs.coerceIn(0L, 4102444800000L)),
                 "repeatDays" to item.repeatDays.coerceIn(0L, 1095L),
                 "withdrawalDays" to item.withdrawalDays.coerceIn(0L, 180L),
                 "status" to ScheduleStatus.fromRaw(item.status).name,
@@ -361,9 +363,13 @@ class FarmRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
-            // Auto-schedule next dose/booster if repeatDays > 0
+            // Auto-schedule next dose/booster if repeatDays > 0 using DST-safe local days
             if (item.repeatDays > 0L) {
-                val baseTime = maxOf(item.dueDateMs, System.currentTimeMillis())
+                val baseDayStart = maxOf(
+                    startOfDayMs(item.dueDateMs),
+                    startOfDayMs(System.currentTimeMillis())
+                )
+                val nextDueMs = addDaysLocal(baseDayStart, item.repeatDays.coerceIn(1L, 1095L).toInt())
                 val nextPayload = mutableMapOf<String, Any?>(
                     "userId" to uid,
                     "entryType" to ScheduleType.fromRaw(item.entryType).name,
@@ -371,7 +377,7 @@ class FarmRepository(
                     "targetName" to item.targetName.trim().take(100),
                     "dosage" to item.dosage.trim().take(100),
                     "reason" to item.reason.trim().take(200).ifEmpty { null },
-                    "dueDateMs" to (baseTime + item.repeatDays * DAY_MS).coerceIn(0L, 4102444800000L),
+                    "dueDateMs" to nextDueMs.coerceIn(0L, 4102444800000L),
                     "repeatDays" to item.repeatDays.coerceIn(0L, 1095L),
                     "withdrawalDays" to item.withdrawalDays.coerceIn(0L, 180L),
                     "status" to ScheduleStatus.PENDING.name,

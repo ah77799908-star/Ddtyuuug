@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -241,13 +246,36 @@ fun RabbitFormSheet(
 fun BirthFormSheet(
     initial: BirthRecord?,
     rabbits: List<Rabbit>,
+    births: List<BirthRecord> = emptyList(),
     settings: FarmSettings = FarmSettings(),
     onDismiss: () -> Unit,
     onSave: (BirthRecord) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val mothers = remember(rabbits) { rabbits.filter { it.sex == RabbitSex.FEMALE.name } }
-    val bucks = remember(rabbits) { rabbits.filter { it.sex == RabbitSex.MALE.name } }
+    val activeMatedTags = remember(births) {
+        births.filter {
+            it.stage == BirthStage.MATED.name || it.stage == BirthStage.CONFIRMED.name
+        }.map { it.motherTag.trim().lowercase() }.toSet()
+    }
+    val mothers = remember(rabbits, activeMatedTags, initial) {
+        rabbits.filter { r ->
+            if (r.sex != RabbitSex.FEMALE.name) return@filter false
+            if (initial != null && r.tagCode.equals(initial.motherTag, ignoreCase = true)) {
+                return@filter true
+            }
+            if (initial == null) {
+                val isCurrentlyMatedOrPregnant =
+                    r.reproStatus == ReproStatus.MATED.name ||
+                        r.reproStatus == ReproStatus.PREGNANT.name ||
+                        r.reproStatus == ReproStatus.SOLD.name ||
+                        r.tagCode.trim().lowercase() in activeMatedTags
+                !isCurrentlyMatedOrPregnant
+            } else true
+        }
+    }
+    val bucks = remember(rabbits) {
+        rabbits.filter { it.sex == RabbitSex.MALE.name && it.reproStatus != ReproStatus.SOLD.name }
+    }
     var motherTag by remember { mutableStateOf(initial?.motherTag ?: mothers.firstOrNull()?.tagCode ?: "") }
     var fatherTag by remember { mutableStateOf(initial?.fatherTag ?: bucks.firstOrNull()?.tagCode ?: "") }
     var cageCode by remember { mutableStateOf(initial?.cageCode ?: mothers.firstOrNull()?.cageCode ?: "") }
@@ -290,7 +318,7 @@ fun BirthFormSheet(
             )
 
             if (mothers.isNotEmpty()) {
-                Text("اختيار الأم (${mothers.size})", style = MaterialTheme.typography.labelLarge)
+                Text("اختيار الأم المتاحة (${mothers.size})", style = MaterialTheme.typography.labelLarge)
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -306,6 +334,12 @@ fun BirthFormSheet(
                         )
                     }
                 }
+            } else if (initial == null) {
+                Text(
+                    text = "لا توجد إناث غير ملقّحة متاحة حالياً (جميع الإناث في انتظار الجس أو عشار).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             if (bucks.isNotEmpty()) {
@@ -391,44 +425,54 @@ fun BirthFormSheet(
                 }
             }
 
-            if (stage == BirthStage.BORN || stage == BirthStage.WEANED) {
-                DatePickerField(
-                    label = "تاريخ الولادة الفعلي",
-                    selectedDateMs = actualBirthDateMs,
-                    onDateSelected = { actualBirthDateMs = it }
-                )
-                if (stage == BirthStage.WEANED) {
+            AnimatedVisibility(
+                visible = stage == BirthStage.BORN || stage == BirthStage.WEANED,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     DatePickerField(
-                        label = "تاريخ الفطام",
-                        selectedDateMs = weaningDateMs,
-                        onDateSelected = { weaningDateMs = it }
+                        label = "تاريخ الولادة الفعلي",
+                        selectedDateMs = actualBirthDateMs,
+                        onDateSelected = { actualBirthDateMs = it }
                     )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = aliveText,
-                        onValueChange = { aliveText = it.filter(Char::isDigit) },
-                        label = { Text("مواليد حية") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = deadText,
-                        onValueChange = { deadText = it.filter(Char::isDigit) },
-                        label = { Text("نافق") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = weanedText,
-                        onValueChange = { weanedText = it.filter(Char::isDigit) },
-                        label = { Text("مفطوم") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
+                    AnimatedVisibility(
+                        visible = stage == BirthStage.WEANED,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
+                    ) {
+                        DatePickerField(
+                            label = "تاريخ الفطام",
+                            selectedDateMs = weaningDateMs,
+                            onDateSelected = { weaningDateMs = it }
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = aliveText,
+                            onValueChange = { aliveText = it.filter(Char::isDigit) },
+                            label = { Text("مواليد حية") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = deadText,
+                            onValueChange = { deadText = it.filter(Char::isDigit) },
+                            label = { Text("نافق") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = weanedText,
+                            onValueChange = { weanedText = it.filter(Char::isDigit) },
+                            label = { Text("مفطوم") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
 

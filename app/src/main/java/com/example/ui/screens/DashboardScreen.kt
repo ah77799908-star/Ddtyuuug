@@ -53,7 +53,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.FarmSnapshot
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.graphicsLayer
 import com.example.ui.components.AlertBannerCard
+import com.example.ui.components.AnimatedAppear
 import com.example.ui.components.FarmCard
 import com.example.ui.components.KpiCard
 import com.example.ui.components.SectionHeader
@@ -96,6 +105,7 @@ fun DashboardScreen(
     ) {
         // Hero Banner
         item {
+            AnimatedAppear(index = 0) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -129,11 +139,25 @@ fun DashboardScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val pulseTransition = rememberInfiniteTransition(label = "alert_pulse")
+                    val badgeScale by pulseTransition.animateFloat(
+                        initialValue = 1f,
+                        targetValue = if (alerts.isNotEmpty()) 1.05f else 1f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(900, easing = FastOutSlowInEasing),
+                            repeatMode = RepeatMode.Reverse
+                        ),
+                        label = "alert_badge_scale"
+                    )
                     StatusBadge(
                         text = if (alerts.isEmpty()) "المزرعة مستقرة" else "${alerts.size} تنبيهات نشطة",
                         textColor = if (alerts.isEmpty()) HealthyGreen else UrgentRed,
                         backgroundColor = Color.White.copy(alpha = 0.94f),
-                        icon = if (alerts.isEmpty()) Icons.Rounded.CheckCircle else Icons.Rounded.NotificationsActive
+                        icon = if (alerts.isEmpty()) Icons.Rounded.CheckCircle else Icons.Rounded.NotificationsActive,
+                        modifier = Modifier.graphicsLayer {
+                            scaleX = badgeScale
+                            scaleY = badgeScale
+                        }
                     )
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -190,10 +214,12 @@ fun DashboardScreen(
                     )
                 }
             }
+            }
         }
 
         // KPI 2x2 Bento Grid
         item {
+            AnimatedAppear(index = 1) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -246,10 +272,12 @@ fun DashboardScreen(
                     )
                 }
             }
+            }
         }
 
         // Quick Actions
         item {
+            AnimatedAppear(index = 2) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionHeader(title = "إجراءات سريعة")
                 Row(
@@ -297,6 +325,7 @@ fun DashboardScreen(
                             .testTag("quick_add_climate")
                     )
                 }
+            }
             }
         }
 
@@ -346,13 +375,15 @@ fun DashboardScreen(
             items(alerts.take(6), key = { it.id }) { alert ->
                 AlertBannerCard(
                     alert = alert,
-                    onClick = { onNavigateTab(alert.targetTab) }
+                    onClick = { onNavigateTab(alert.targetTab) },
+                    modifier = Modifier.animateItem()
                 )
             }
         }
 
         // Extra owner insight card (Climate + Health + Mortality + Pending Payments)
         item {
+            AnimatedAppear(index = 3) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionHeader(title = "مؤشرات صحة العنبر")
                 FarmCard {
@@ -415,6 +446,7 @@ fun DashboardScreen(
                         }
                     }
                 }
+            }
             }
         }
     }

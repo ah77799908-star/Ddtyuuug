@@ -176,7 +176,8 @@ fun HerdScreen(
                     RabbitCard(
                         rabbit = rabbit,
                         onEdit = { onEditRabbit(rabbit) },
-                        onDelete = { onDeleteRabbit(rabbit.id) }
+                        onDelete = { onDeleteRabbit(rabbit.id) },
+                        modifier = Modifier.animateItem()
                     )
                 }
             }
@@ -188,7 +189,8 @@ fun HerdScreen(
 private fun RabbitCard(
     rabbit: Rabbit,
     onEdit: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val sex = RabbitSex.fromRaw(rabbit.sex)
     val repro = ReproStatus.fromRaw(rabbit.reproStatus)
@@ -209,7 +211,7 @@ private fun RabbitCard(
         else -> WarningAmber to WarningAmberBg
     }
 
-    FarmCard(onClick = onEdit) {
+    FarmCard(onClick = onEdit, modifier = modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),

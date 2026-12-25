@@ -34,6 +34,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -160,7 +162,8 @@ fun BirthsScreen(
                             onUpdateStage(record.id, BirthStage.FAILED, null, null, null, null, null)
                         },
                         onRecordKindling = { kindlingDialogFor = record },
-                        onRecordWeaning = { weaningDialogFor = record }
+                        onRecordWeaning = { weaningDialogFor = record },
+                        modifier = Modifier.animateItem()
                     )
                 }
             }
@@ -269,7 +272,8 @@ private fun BirthCard(
     onConfirmPregnant: () -> Unit,
     onMarkFailed: () -> Unit,
     onRecordKindling: () -> Unit,
-    onRecordWeaning: () -> Unit
+    onRecordWeaning: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val stage = BirthStage.fromRaw(record.stage)
     val (fg, bg) = when (stage) {
@@ -282,13 +286,18 @@ private fun BirthCard(
 
     val totalSpan = (record.expectedDateMs - record.matingDateMs).coerceAtLeast(1L).toFloat()
     val elapsed = (System.currentTimeMillis() - record.matingDateMs).coerceIn(0L, totalSpan.toLong()).toFloat()
-    val progress = when (stage) {
+    val targetProgress = when (stage) {
         BirthStage.BORN, BirthStage.WEANED -> 1f
         BirthStage.FAILED -> 0f
         else -> (elapsed / totalSpan).coerceIn(0.05f, 1f)
     }
+    val progress by animateFloatAsState(
+        targetValue = targetProgress,
+        animationSpec = tween(durationMillis = 550),
+        label = "birth_progress"
+    )
 
-    FarmCard(onClick = onEdit) {
+    FarmCard(onClick = onEdit, modifier = modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
